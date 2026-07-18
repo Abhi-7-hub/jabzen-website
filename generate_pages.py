@@ -11,47 +11,59 @@ def apply_cache_busting(content):
 # Define revised consolidated pages to generate
 pages_data = {
     "search-marketing": {
-        "title": "Search Marketing (SEO, AEO, GEO) | JABZEN | Creative Marketing Freelancer",
-        "breadcrumb": "Search Marketing",
-        "heading": "Search Marketing (SEO, AEO, GEO)",
-        "description": "Dominate search engines and conversational AI answers. We align keyword strategies, technical optimization, and semantic schemas to guarantee search visibility.",
+        "title": "SEO & Blog Content Writing Services | JABZEN | Freelance Growth Partner",
+        "breadcrumb": "SEO & Content",
+        "heading": "SEO Content Writing & Blog Management",
+        "description": "Google doesn't read minds—it reads SEO. Stop writing articles that only your mom reads. I write search-optimized, engaging articles that rank on Google, Bing, and AI search engines.",
         "cards": [
-            ("Technical & Local SEO", "Core web vitals optimization, schema audits, Google Business Profile scaling, and local keyword networks to capture intent."),
-            ("Answer Engine Optimization", "Formatting data models and QA schemas to feed conversational LLMs like ChatGPT, Claude, and Gemini search."),
-            ("Generative Engine Optimization", "Formulating precise comparison matrices, lists, and summary nodes optimized for Generative Search SGE components.")
+            ("SEO Content Writing", "High-quality, research-backed articles and AI-optimized blog posts designed to capture target keywords and organic traffic."),
+            ("AI Search Optimization (AEO & GEO)", "Structuring content with semantic schemas to rank inside AI answer engines like ChatGPT Search, Perplexity, and Gemini."),
+            ("Keyword & Topic Research", "Mapping out high-intent search terms and low-competition topics to dominate your niche search results.")
         ]
     },
     "performance-marketing": {
-        "title": "Performance Ads & Funnel Mappings | JABZEN | Creative Marketing Freelancer",
-        "breadcrumb": "Performance Marketing",
-        "heading": "Performance Ads & Funnel Optimization",
-        "description": "High-ROI digital ad execution. Setup and manage targeted search, display, and Performance Max campaigns across Meta, Instagram, and Google.",
+        "title": "Digital Marketing & Social Media Management | JABZEN | Freelance Growth Partner",
+        "breadcrumb": "Social Media",
+        "heading": "Social Media Management & Marketing Support",
+        "description": "Boring social feeds are a fast track to being forgotten. I manage your Instagram, Facebook, and LinkedIn pages, creating content that stops the scroll.",
         "cards": [
-            ("Direct Response Campaigns", "Bidding structures, ad copy testing, and targeted hooks designed to capture active high-ticket buyers."),
-            ("Glassmorphic Landing Pages", "Ultra-fast loading, conversion-focused landing pages designed to drive calls and direct consultation bookings."),
-            ("Analytics & Flow Automation", "Implementing pixel tracking, custom reporting dashboards, webhooks, and direct integrations to CRM pipelines.")
+            ("Social Media Management", "Complete channel management—designing posts, writing engaging captions, and keeping your feed consistently active."),
+            ("Personal Brand Building", "Helping founders, creators, and professionals stand out with premium LinkedIn posts, X threads, and brand strategy."),
+            ("Lead Funnels & Paid Ads", "Simple, direct-response ad structures and pixel-tracked campaigns on Google and Meta Ads to capture high-intent leads.")
         ]
     },
     "creative-services": {
-        "title": "Creative Production & Brand Identity | JABZEN | Creative Marketing Freelancer",
-        "breadcrumb": "Creative Production",
-        "heading": "Creative Production & Visual Branding",
-        "description": "Direct response creative assets and brand upgrades. Setup visual guidelines, custom monograms, and viral short-form video assets.",
+        "title": "Video Editing & Graphic Design Services | JABZEN | Freelance Growth Partner",
+        "breadcrumb": "Video & Design",
+        "heading": "Video Editing, Thumbnails & Graphic Design",
+        "description": "If your video hooks don't grab attention in the first 2 seconds, you're invisible. I edit high-retention Reels, Shorts, and YouTube videos that keep people watching.",
         "cards": [
-            ("Viral Reel & Short Video", "Scripting high-retention hooks, dynamic captions, sound overlays, and post-production for Reels and TikTok."),
-            ("Luxury Visual Guidelines", "Minimalist typography systems, curated color schemes, stylized monograms, and agency assets for high-end recall."),
-            ("Video Editing & Graphics", "Cinematic product edits, marketing copywriting, storyboards, and social media brand templates designed to convert.")
+            ("Premium Video Editing", "Dynamic subtitle additions, fast-paced transitions, sound effects overlays, and color grading for YouTube and Shorts/Reels."),
+            ("High-CTR Thumbnails", "Eye-catching YouTube thumbnails designed to boost click-through rates and get your videos more clicks."),
+            ("Custom Graphic Design", "Brand guidelines, logos, Instagram carousel designs, and aesthetic promotional templates built to convert.")
         ]
     },
     "ai-solutions": {
-        "title": "AI Marketing Solutions & Automation | JABZEN | Creative Marketing Freelancer",
-        "breadcrumb": "AI Solutions",
-        "heading": "AI Marketing Solutions & Automation",
-        "description": "cinematic explainer video production and marketing automation workflows deployed using artificial intelligence.",
+        "title": "WordPress Web Development & Landing Pages | JABZEN | Freelance Growth Partner",
+        "breadcrumb": "Web & Automation",
+        "heading": "WordPress Development, Landing Pages & AI Workflows",
+        "description": "An ugly, slow website is a 'keep out' sign for your visitors. I build fast WordPress sites, clean landing pages, and custom AI automations so you don't do busywork.",
         "cards": [
-            ("AI Guide Presenters", "Realistic artificial avatars, custom voice clones, and video translations to deploy variations instantly."),
-            ("Voice Cloning Explainer Videos", "Cinematic explainer copy synced with professional voice generators to record product walkthroughs at scale."),
-            ("Workflow Automation", "Setting up custom AI agents, automated newsletter flows, and responsive pipelines that run 24/7.")
+            ("WordPress Web Development", "Creating professional, clean, and responsive WordPress sites that display beautifully on mobile and desktop."),
+            ("Landing Page Design", "Ultra-fast, distraction-free landing pages optimized for maximum lead captures and consultation bookings."),
+            ("AI Workflow Automation", "Setting up custom database scripts, automated lead notifications, and repurposing pipelines to save hours of manual work.")
+        ]
+    },
+    "hire-marketing-freelancers": {
+        "title": "Freelance Digital Services under One Roof | JABZEN",
+        "breadcrumb": "Why Jabzen",
+        "heading": "The Direct, One-to-One Freelance Digital Alternative",
+        "description": "Skip the agency markups and communication gaps. Work directly with me to manage your content writing, video editing, social channels, and web development.",
+        "cards": [
+            ("No Agency Overhead", "You work directly with the founder—meaning faster edits, direct WhatsApp/Slack communication, and lower pricing."),
+            ("Complete Digital Coverage", "From graphic design and WordPress coding to SEO articles and Reels video editing under one single trusted roof."),
+            ("Transparent Deliverables", "Clear monthly retainers with detailed campaign goals. No hidden retainers, no boring agency templates."),
+            ("Results-Oriented Approach", "We focus on key outcomes—building your organic audience, getting real leads, and saving your valuable hours.")
         ]
     }
 }
@@ -69,6 +81,7 @@ HTML_HEADER = """<!doctype html>
   <link rel="stylesheet" href="styles.min.css?v=18">
 </head>
 <body class="page-{canonical_slug}">
+  <div class="scroll-progress-container"><div class="scroll-progress-bar" id="scrollBar"></div></div>
   <a class="skip-link" href="#main">Skip to content</a>
   <!-- Header -->
   <header class="site-header" id="site-header">
@@ -87,10 +100,11 @@ HTML_HEADER = """<!doctype html>
         <div class="nav-dropdown nav-normal-link">
           <a href="#" class="dropdown-trigger" aria-haspopup="true" aria-expanded="false">Services <span class="arrow">&darr;</span></a>
           <ul class="dropdown-menu">
-            <li><a href="search-marketing">Search Marketing (SEO)</a></li>
-            <li><a href="performance-marketing">Performance Ads &amp; Funnels</a></li>
-            <li><a href="creative-services">Creative Production</a></li>
-            <li><a href="ai-solutions">AI Marketing Solutions</a></li>
+            <li><a href="search-marketing">SEO &amp; Blog Writing</a></li>
+            <li><a href="performance-marketing">Social Media &amp; Ads</a></li>
+            <li><a href="creative-services">Video Editing &amp; Design</a></li>
+            <li><a href="ai-solutions">Web Dev &amp; Automation</a></li>
+            <li><a href="hire-marketing-freelancers">Why Choose JABZEN</a></li>
           </ul>
         </div>
         <a href="about" class="nav-normal-link">About</a>
@@ -121,9 +135,15 @@ HTML_HEADER = """<!doctype html>
         <a class="btn btn-primary header-cta-btn mobile-only" href="blog" style="width: 100%; margin-top: 0.5rem; justify-content: center; display: none;">Blog</a>
       </div>
       <div class="blog-nav-icons">
-        <a href="#" onclick="window.selectMenuTab('home'); window.toggleDrawer(false); window.toggleChatDrawer(false); return false;" class="blog-nav-icon-link" title="Home Feed"><i class="fa-solid fa-house"></i></a>
-        <a href="#" onclick="window.toggleChatDrawer(true); window.toggleDrawer(false); return false;" class="blog-nav-icon-link" title="Messages"><i class="fa-solid fa-comments"></i></a>
-        <a href="#" onclick="window.toggleDrawer(true, 'manage'); window.toggleChatDrawer(false); return false;" class="blog-nav-icon-link" title="Profile Dashboard"><i class="fa-solid fa-user"></i></a>
+        <a href="#" onclick="window.selectMenuTab('home'); window.toggleDrawer(false); window.toggleChatDrawer(false); return false;" class="blog-nav-icon-link" title="Home Feed">
+          <i class="fa-solid fa-house"></i> <span class="nav-icon-text">Home</span>
+        </a>
+        <a href="#" onclick="window.toggleChatDrawer(true); window.toggleDrawer(false); return false;" class="blog-nav-icon-link" title="Messages">
+          <i class="fa-solid fa-comments"></i> <span class="nav-icon-text">Messages</span>
+        </a>
+        <a href="#" onclick="window.toggleDrawer(true, 'manage'); window.toggleChatDrawer(false); return false;" class="blog-nav-icon-link" title="Profile Dashboard">
+          <i class="fa-solid fa-user"></i> <span class="nav-icon-text">Profile Dashboard</span>
+        </a>
       </div>
       <div class="nav-actions">
         <a href="blog#write" id="nav-write-btn" class="nav-write-link">
@@ -155,6 +175,9 @@ HTML_HEADER = """<!doctype html>
 """
 
 HTML_FOOTER = """
+  <!-- Funky Floating Badge -->
+  <div class="funky-floating-badge" aria-hidden="true"><span>100% Agency-Free ⚡</span></div>
+
   <!-- Floating social FAB menu bottom right -->
   <div class="social-fab-container" data-social-fab>
     <div class="social-links-expand">
@@ -174,7 +197,7 @@ HTML_FOOTER = """
         <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M23.498 6.163a3.003 3.003 0 0 0-2.11-2.11C19.517 3.545 12 3.545 12 3.545s-7.517 0-9.388.507a3.003 3.003 0 0 0-2.11 2.11C0 8.033 0 12 0 12s0 3.967.502 5.837a3.003 3.003 0 0 0 2.11 2.11c1.871.507 9.388.507 9.388.507s7.517 0 9.388-.507a3.003 3.003 0 0 0 2.11-2.11C24 15.967 24 12 24 12s0-3.967-.502-5.837zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
       </a>
     </div>
-    <a href="https://wa.me/91880863659" target="_blank" rel="noopener" class="fab-main-trigger whatsapp" aria-label="WhatsApp chat">
+    <a href="https://wa.me/918840863659" target="_blank" rel="noopener" class="fab-main-trigger whatsapp" aria-label="WhatsApp chat">
       <svg class="icon-svg" viewBox="0 0 24 24" width="28" height="28" fill="currentColor">
         <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.003 5.324 5.328 0 11.859 0c3.166.001 6.141 1.233 8.378 3.469 2.237 2.235 3.469 5.21 3.468 8.379-.003 6.534-5.329 11.858-11.86 11.858-2.001-.001-3.97-.508-5.717-1.474L0 24zm6.549-3.238c1.658.983 3.284 1.503 4.909 1.504 5.405 0 9.805-4.394 9.807-9.8.002-2.617-1.013-5.078-2.86-6.928C16.607 3.687 14.15 2.673 11.53 2.673c-5.405 0-9.807 4.394-9.809 9.8-.001 1.83.499 3.613 1.447 5.174l-.953 3.478 3.567-.936c1.554.848 3.023 1.157 4.372 1.157zm12.355-6.702c-.3-.15-1.771-.875-2.046-.975-.275-.1-.475-.15-.675.15-.2.3-.775.975-.95 1.175-.175.2-.35.225-.65.075-3.519-1.758-5.314-3.717-6.525-5.8-.3-.513.233-.474.723-.974.137-.14.225-.263.292-.375.068-.112.034-.213-.017-.313-.05-.1-.475-1.143-.65-1.562-.171-.41-.363-.356-.5-.356-.1-.004-.217-.004-.334-.004-.117 0-.308.043-.469.22C7.307 4.7 6.8 5.176 6.8 6.161s.717 1.932.817 2.067c.1.135 1.414 2.158 3.424 3.028 1.636.709 2.27.765 3.09.684.514-.05 1.54-.63 1.754-1.24.214-.61.214-1.133.15-1.24-.064-.108-.244-.16-.544-.31z"/>
       </svg>
@@ -195,10 +218,11 @@ HTML_FOOTER = """
         <div class="footer-col">
           <h3>Services</h3>
           <ul>
-            <li><a href="search-marketing">Search Optimization</a></li>
-            <li><a href="creative-services">Content Systems</a></li>
-            <li><a href="performance-marketing">Performance Ads</a></li>
-            <li><a href="ai-solutions">AI Automation</a></li>
+            <li><a href="search-marketing">SEO &amp; Blog Writing</a></li>
+            <li><a href="creative-services">Video &amp; Design</a></li>
+            <li><a href="performance-marketing">Social Media &amp; Ads</a></li>
+            <li><a href="ai-solutions">Web Dev &amp; Automation</a></li>
+            <li><a href="hire-marketing-freelancers">Why Choose JABZEN</a></li>
           </ul>
         </div>
         <div class="footer-col">
@@ -214,7 +238,7 @@ HTML_FOOTER = """
           <h3>Contact</h3>
           <ul>
             <li><a href="mailto:info@jabzen.com">info@jabzen.com</a></li>
-            <li><a href="https://wa.me/91880863659" target="_blank" rel="noopener">WhatsApp Live</a></li>
+            <li><a href="https://wa.me/918840863659" target="_blank" rel="noopener">WhatsApp Live</a></li>
             <li><span>India &bull; Serving Globally</span></li>
           </ul>
         </div>
@@ -279,13 +303,662 @@ def generate_service_pages():
             "search-marketing": "assets/search-marketing-hero.png",
             "performance-marketing": "assets/performance-marketing-hero.png",
             "creative-services": "assets/creative-services-hero.png",
-            "ai-solutions": "assets/ai-solutions-hero.png"
+            "ai-solutions": "assets/ai-solutions-hero.png",
+            "hire-marketing-freelancers": "assets/hire-marketing-freelancers-hero.png"
         }
         hero_img = hero_image_map.get(slug, f"assets/{slug}-hero.png")
 
         formatted_heading = heading.replace('SEO & Search Engine Optimization:', '<span class="text-gradient">SEO &amp; Search Optimization:</span>').replace('Performance Ads & Funnel Optimization:', '<span class="text-gradient">Performance Ads &amp; Funnels:</span>').replace('Creative Production & Visual Branding:', '<span class="text-gradient">Creative Production &amp; Branding:</span>').replace('AI Marketing Solutions & Automation:', '<span class="text-gradient">AI Marketing Solutions:</span>')
 
-        body_html = f"""  <main id="main">
+        if slug == "hire-marketing-freelancers":
+            body_html = f"""  <main id="main">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <span class="eyebrow">Premium On-Demand Talent</span>
+          <h1>Hire Premium <span class="text-gradient">Digital Marketing Freelancers</span> in India</h1>
+          <div class="hero-divider"></div>
+          <p class="lead">{desc}</p>
+          <div class="cta-row" style="display: flex; gap: 1rem; flex-wrap: wrap;">
+            <a class="btn btn-primary" href="#contact"><i class="fa-solid fa-calendar-check" style="margin-right: 8px;"></i> Book Consultation</a>
+            <a class="btn btn-outline" href="#deliverables"><i class="fa-solid fa-list-check" style="margin-right: 8px;"></i> View Specializations</a>
+          </div>
+        </div>
+        <div class="hero-image-wrap">
+          <img src="{hero_img}" alt="Aesthetic workspace highlighting premium marketing freelancers network" fetchpriority="high">
+        </div>
+      </div>
+    </section>
+
+    <!-- Editorial Intro Section -->
+    <section class="section soft" style="padding: 70px 0; background: var(--bg-secondary);">
+      <div class="container" style="max-width: 800px; margin: 0 auto; text-align: center; display: flex; flex-direction: column; gap: 1.5rem; padding: 0 1.5rem;">
+        <span class="eyebrow">The On-Demand Edge</span>
+        <h2 style="font-size: clamp(1.8rem, 3.5vw, 2.8rem); line-height: 1.2; margin: 0;">Elite Talent. Zero Bureaucracy. Vetted Execution.</h2>
+        <p style="font-size: 1.05rem; color: var(--text-secondary); line-height: 1.75; margin: 0;">Traditional digital marketing agencies are slow, expensive, and often delegate your project to junior interns. General freelance platforms are overcrowded, requiring hours of screening and bidding wars.</p>
+        <p style="font-size: 1.05rem; color: var(--text-secondary); line-height: 1.75; margin: 0;">JABZEN bridges this gap. We provide a curated, high-end ecosystem of freelance specialists who operate as direct partners. You get specialized expertise, direct access to the doer, and results-based accountability.</p>
+      </div>
+    </section>
+
+    <!-- Deliverables Scope Section -->
+    <section class="section" id="deliverables" style="padding: 70px 0;">
+      <div class="container">
+        <div class="section-head" style="text-align: center; margin-bottom: 3.5rem; display: flex; flex-direction: column; gap: 0.5rem; align-items: center;">
+          <p class="eyebrow" style="margin: 0;">Specialist Networks</p>
+          <h2 style="font-size: clamp(1.6rem, 3.5vw, 2.5rem); margin: 0;">Marketing &amp; Tech Capabilities We Deploy</h2>
+          <p style="color: var(--text-secondary); max-width: 600px; margin: 0.5rem auto 0; font-size: 0.95rem; text-align: center;">Vetted independent freelancers matching specific commercial targets for your campaigns.</p>
+        </div>
+        <div class="grid grid-2" style="margin-bottom: 3rem;">
+          {cards_html}
+        </div>
+      </div>
+    </section>
+
+    <!-- Industries We Serve Section -->
+    <section class="section soft" id="industries" style="padding: 70px 0; background: var(--soft);">
+      <div class="container">
+        <div class="section-head" style="text-align: center; margin-bottom: 3.5rem; display: flex; flex-direction: column; gap: 0.5rem; align-items: center;">
+          <p class="eyebrow" style="margin: 0;">Market Focus</p>
+          <h2 style="font-size: clamp(1.6rem, 3.5vw, 2.5rem); margin: 0;">Industries We Help Scale</h2>
+          <p style="color: var(--text-secondary); max-width: 600px; margin: 0.5rem auto 0; font-size: 0.95rem; text-align: center;">Tailoring freelance campaigns to matching vertical channels for scalable outcomes.</p>
+        </div>
+        <div class="grid grid-3">
+          <div class="card" style="padding: 2.25rem; text-align: left;">
+            <div class="icon" style="background: rgba(111,143,114,0.12); color: var(--brand-primary); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; margin-bottom: 1.25rem;"><i class="fa-solid fa-house-chimney"></i></div>
+            <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--text-primary);">Real Estate &amp; Builders</h3>
+            <p style="margin: 0; font-size: 0.88rem; line-height: 1.5; color: var(--text-secondary);">Lead generation pipelines, local maps visibility, and social campaigns for property developers.</p>
+          </div>
+          <div class="card" style="padding: 2.25rem; text-align: left;">
+            <div class="icon" style="background: rgba(111,143,114,0.12); color: var(--brand-primary); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; margin-bottom: 1.25rem;"><i class="fa-solid fa-laptop-code"></i></div>
+            <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--text-primary);">SaaS &amp; Tech Platforms</h3>
+            <p style="margin: 0; font-size: 0.88rem; line-height: 1.5; color: var(--text-secondary);">Product-led growth setups, SEO keyword mapping, content grids, and React dashboard engineering.</p>
+          </div>
+          <div class="card" style="padding: 2.25rem; text-align: left;">
+            <div class="icon" style="background: rgba(111,143,114,0.12); color: var(--brand-primary); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; margin-bottom: 1.25rem;"><i class="fa-solid fa-cart-shopping"></i></div>
+            <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--text-primary);">E-commerce Brands</h3>
+            <p style="margin: 0; font-size: 0.88rem; line-height: 1.5; color: var(--text-secondary);">Meta Ads, direct-response graphic design, email flows, and speed optimization for WooCommerce.</p>
+          </div>
+          <div class="card" style="padding: 2.25rem; text-align: left;">
+            <div class="icon" style="background: rgba(111,143,114,0.12); color: var(--brand-primary); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; margin-bottom: 1.25rem;"><i class="fa-solid fa-user-tie"></i></div>
+            <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--text-primary);">B2B Consultancies</h3>
+            <p style="margin: 0; font-size: 0.88rem; line-height: 1.5; color: var(--text-secondary);">LinkedIn personal branding, authority content production, and cold inquiry automations.</p>
+          </div>
+          <div class="card" style="padding: 2.25rem; text-align: left;">
+            <div class="icon" style="background: rgba(111,143,114,0.12); color: var(--brand-primary); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; margin-bottom: 1.25rem;"><i class="fa-solid fa-graduation-cap"></i></div>
+            <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--text-primary);">Professional Education</h3>
+            <p style="margin: 0; font-size: 0.88rem; line-height: 1.5; color: var(--text-secondary);">High-intent search ads, visual explainer video production, and student onboarding funnels.</p>
+          </div>
+          <div class="card" style="padding: 2.25rem; text-align: left;">
+            <div class="icon" style="background: rgba(111,143,114,0.12); color: var(--brand-primary); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; margin-bottom: 1.25rem;"><i class="fa-solid fa-utensils"></i></div>
+            <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--text-primary);">Premium Brands &amp; Hospitality</h3>
+            <p style="margin: 0; font-size: 0.88rem; line-height: 1.5; color: var(--text-secondary);">Cinematic short video assets, visual design upgrades, and premium placement campaigns.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Process Timeline Section -->
+    <section class="section" id="process" style="padding: 70px 0;">
+      <div class="container">
+        <div class="section-head" style="text-align: center; margin-bottom: 3.5rem; display: flex; flex-direction: column; gap: 0.5rem; align-items: center;">
+          <p class="eyebrow" style="margin: 0;">Execution Roadmap</p>
+          <h2 style="font-size: clamp(1.6rem, 3.5vw, 2.5rem); margin: 0;">How We Work Together to Achieve Results</h2>
+          <p style="color: var(--text-secondary); max-width: 600px; margin: 0.5rem auto 0; font-size: 0.95rem; text-align: center;">Our clean process roadmap keeps our collaboration fast, transparent, and focused on target milestones.</p>
+        </div>
+        <div class="timeline" style="max-width: 800px; margin: 0 auto;">
+          <div class="timeline-item" style="position: relative; padding-left: 3.5rem; margin-bottom: 2.5rem;">
+            <div class="timeline-badge" style="position: absolute; left: 11px; top: 6px; width: 20px; height: 20px; border-radius: 50%; background: var(--card-bg); border: 4px solid var(--accent); z-index: 2;"></div>
+            <div class="timeline-content">
+              <h3 style="color: var(--accent); font-size: 1.25rem; font-weight: 700; margin: 0 0 0.25rem;">Phase 1: Scope Definition &amp; Matching</h3>
+              <small style="display: block; color: var(--text-secondary); margin-bottom: 0.5rem; font-weight: 700; font-size: 0.82rem;">Week 1</small>
+              <p style="margin: 0; font-size: 0.92rem; color: var(--text-secondary); line-height: 1.6;">We analyze your project goals and requirements. We map out key deliverables and matching independent specialists from our network (e.g., matching a React developer or Google Ads expert to your stack).</p>
+            </div>
+          </div>
+          <div class="timeline-item" style="position: relative; padding-left: 3.5rem; margin-bottom: 2.5rem;">
+            <div class="timeline-badge" style="position: absolute; left: 11px; top: 6px; width: 20px; height: 20px; border-radius: 50%; background: var(--card-bg); border: 4px solid var(--accent); z-index: 2;"></div>
+            <div class="timeline-content">
+              <h3 style="color: var(--accent); font-size: 1.25rem; font-weight: 700; margin: 0 0 0.25rem;">Phase 2: Strategy Setup &amp; Kickoff</h3>
+              <small style="display: block; color: var(--text-secondary); margin-bottom: 0.5rem; font-weight: 700; font-size: 0.82rem;">Weeks 2-3</small>
+              <p style="margin: 0; font-size: 0.92rem; color: var(--text-secondary); line-height: 1.6;">We set up campaign structures, attribution tracking loops, editorial calendars, or staging sandboxes. You communicate directly with the freelance doer on Slack/WhatsApp to align design requirements and brand voice.</p>
+            </div>
+          </div>
+          <div class="timeline-item" style="position: relative; padding-left: 3.5rem;">
+            <div class="timeline-badge" style="position: absolute; left: 11px; top: 6px; width: 20px; height: 20px; border-radius: 50%; background: var(--card-bg); border: 4px solid var(--accent); z-index: 2;"></div>
+            <div class="timeline-content">
+              <h3 style="color: var(--accent); font-size: 1.25rem; font-weight: 700; margin: 0 0 0.25rem;">Phase 3: Milestone Delivery &amp; Weekly Sprints</h3>
+              <small style="display: block; color: var(--text-secondary); margin-bottom: 0.5rem; font-weight: 700; font-size: 0.82rem;">Ongoing Retention</small>
+              <p style="margin: 0; font-size: 0.92rem; color: var(--text-secondary); line-height: 1.6;">We deploy ad creative variations, write optimized content pieces, run index checks, or push code. We execute tasks in structured weekly sprints with transparent progress logs.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Why Choose JABZEN Section -->
+    <section class="section soft" id="benefits" style="padding: 70px 0; background: var(--soft);">
+      <div class="container split" style="align-items: center; display: grid; gap: 3rem; grid-template-columns: 1.1fr 0.9fr;">
+        <div style="text-align: left;">
+          <p class="eyebrow" style="margin: 0 0 0.75rem;">Why JABZEN Freelancers</p>
+          <h2 style="font-size: clamp(1.6rem, 3.5vw, 2.5rem); margin: 0 0 1rem; line-height: 1.15;">Vetted Marketing Freelancers, Zero Latency</h2>
+          <p style="margin: 0 0 1.5rem; color: var(--text-secondary); font-size: 0.95rem; line-height: 1.6;">Get high-end expertise and custom campaign solutions without monthly agency retainers or platforms service fees.</p>
+          <ul style="list-style: none; padding: 0; display: grid; gap: 1rem; margin: 0;">
+            <li style="display: flex; align-items: flex-start; gap: 10px; color: var(--text-primary); font-size: 0.92rem; line-height: 1.5;">
+              <i class="fa-solid fa-circle-check" style="color: var(--accent); margin-top: 4px; flex-shrink: 0;"></i>
+              <span><strong>Pre-vetted Expertise:</strong> Skip vetting hundreds of candidates. We match you with proven specialists who have 5+ years of active client success.</span>
+            </li>
+            <li style="display: flex; align-items: flex-start; gap: 10px; color: var(--text-primary); font-size: 0.92rem; line-height: 1.5;">
+              <i class="fa-solid fa-circle-check" style="color: var(--accent); margin-top: 4px; flex-shrink: 0;"></i>
+              <span><strong>Direct Channels:</strong> Work directly with your matched freelance specialist on Slack or WhatsApp. No client service gatekeepers slowing execution down.</span>
+            </li>
+            <li style="display: flex; align-items: flex-start; gap: 10px; color: var(--text-primary); font-size: 0.92rem; line-height: 1.5;">
+              <i class="fa-solid fa-circle-check" style="color: var(--accent); margin-top: 4px; flex-shrink: 0;"></i>
+              <span><strong>Hybrid Execution Models:</strong> Hire freelancers as individual consultants or assemble a small, integrated team (e.g. SEO writer + developer + ad manager) to run your entire growth stack.</span>
+            </li>
+          </ul>
+        </div>
+        
+        <!-- Value metrics container -->
+        <div style="background: var(--card-bg); border: 1px solid var(--line); padding: 2.5rem; border-radius: var(--radius); display: flex; flex-direction: column; gap: 1.5rem; box-shadow: var(--shadow);">
+          <div style="display: flex; align-items: center; gap: 1rem;">
+            <div class="icon" style="background: rgba(214,173,45,0.1); color: var(--accent); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; margin: 0;"><i class="fa-solid fa-chart-line"></i></div>
+            <h3 style="margin: 0; font-size: 1.2rem; color: var(--text-primary);">Network Performance</h3>
+          </div>
+          <p style="margin: 0; font-size: 0.9rem; color: var(--text-secondary); line-height: 1.6;">Our freelance engagements deliver measurable client conversions and clean brand authority marks.</p>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; border-top: 1px solid var(--line); padding-top: 1.5rem; margin-top: 0.5rem;">
+            <div>
+              <strong style="color: var(--accent); font-size: 1.8rem; display: block; font-family: Poppins, sans-serif; font-weight: 800; line-height: 1;">2.8x</strong>
+              <span style="font-size: 0.78rem; color: var(--text-secondary); display: block; margin-top: 4px;">Average ROAS</span>
+            </div>
+            <div>
+              <strong style="color: var(--accent); font-size: 1.8rem; display: block; font-family: Poppins, sans-serif; font-weight: 800; line-height: 1;">100%</strong>
+              <span style="font-size: 0.78rem; color: var(--text-secondary); display: block; margin-top: 4px;">Direct Dev Access</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ Section (21 Items) -->
+    <section class="faq-section" id="faq" style="padding: 70px 0;">
+      <div class="container">
+        <div class="faq-intro" style="text-align: center; margin-bottom: 4rem;">
+          <span class="eyebrow">Common Enquiries</span>
+          <h2 style="font-size: clamp(2rem, 4vw, 3rem); font-weight: 800; margin: 0;">Frequently Asked Questions</h2>
+          <p style="color: var(--text-secondary); max-width: 600px; margin: 0.5rem auto 0; font-size: 0.95rem;">Clear insights about hiring freelance marketers, developers, and designers.</p>
+        </div>
+        <div class="faq-list" style="max-width: 800px; margin: 0 auto;">
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              What core marketing services can I hire freelancers for?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>You can hire vetted freelancers for search engine optimization (SEO), local SEO, content writing, copywriting, paid acquisition (Meta Ads, Google Ads), performance marketing, email marketing, creative production (video editing, graphic design, branding), and website development (React, WordPress, MERN stack).</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              Why should I hire digital marketing freelancers in India via JABZEN instead of using Upwork or Fiverr?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>Upwork and Fiverr are general marketplaces flooded with low-cost bids, requiring you to manually screen profiles, negotiate, and manage quality. JABZEN provides a pre-vetted, elite network of independent specialists with proven track records. You work directly with top-tier talent, avoiding agency overhead and platform fees, with structured weekly milestone sprints.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              Do you have local freelancers available in Lucknow, Delhi NCR, and Noida?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>Yes. We have active local marketing freelancers and website developers based in Lucknow, Delhi NCR, Noida, and Gurgaon. They understand local regional search patterns and can coordinate in real-time or meet locally for planning audits.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              Can I hire freelance specialists in other metro cities like Bangalore, Mumbai, Hyderabad, and Pune?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>Absolutely. Our network includes seasoned professionals across major Indian tech and commercial hubs, including Bangalore, Mumbai, Pune, Chennai, Hyderabad, and Ahmedabad, serving clients globally.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              How does hiring a remote freelancer in India work for international clients?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>We support businesses worldwide. Our freelance specialists align their communication, reporting, and weekly standup cadences to your local time zone (EST, GMT, PST, etc.), delivering high-value execution at highly competitive Indian freelance rates.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              Can I hire a freelance social media manager to handle Instagram, Facebook, and LinkedIn growth?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>Yes. You can hire a dedicated freelance social media manager who specializes in content calendars, graphic design, copywriting, and organic engagement strategies for Instagram, Facebook, LinkedIn, and Twitter (X).</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              Do you provide freelance video editors for short-form content like YouTube Shorts and Instagram Reels?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>Yes. Creative production is a core strength. You can hire video editors to script high-retention hooks, apply dynamic caption styling, sound overlays, and complete viral post-production for short-form vertical media.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              How do I hire a freelance SEO expert to rank our local business in specific cities?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>You can hire a freelance SEO expert specializing in local search optimization. They manage your Google Business Profile, target localized search intent (e.g., in Noida, Gurgaon, or Lucknow), build directory citations, and establish local search dominance.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              Do your freelance SEO specialists optimize for AI search engines like ChatGPT, Gemini, and Perplexity?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>Yes. Our SEO experts use cutting-edge Generative Engine Optimization (GEO) and Answer Engine Optimization (AEO) frameworks. We optimize schemas, structure QA elements, and target semantic terms so your brand is cited inside AI search outputs and Google AI Overviews.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              Can I hire a freelance website developer for custom React or WordPress development?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>Yes, we provide full-stack developers. You can hire a React developer for speed-critical glassmorphic web apps, a WordPress developer for marketing layouts and corporate sites, or MERN stack developers for customized database dashboards.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              What is the typical pricing model when hiring digital marketing freelancers in India?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>We work on a flat, weekly or monthly milestone-driven retainer structure. This eliminates hourly tracking disputes and ensures you know exactly what assets (e.g., ad creatives, blog posts, code commits) are deployed each week.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              Can I hire a freelance content writer or copywriter for sales copies and blog posts?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>Yes. Our freelance copywriters and content writers specialize in direct-response copy, email marketing campaigns, sales pages, and SEO-optimized editorial blog posts designed to convert search traffic.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              How do you ensure the experience and E-E-A-T of freelancers?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>We only accept freelancers with a minimum of 5 years of active client execution. Every specialist undergoes a review of live project files, past campaign logs, and revenue attribution metrics before joining our network.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              Can I hire freelance Google Ads and Meta Ads experts to launch and scale our paid funnels?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>Yes, you can hire dedicated performance ads freelancers. They design ad graphics, write direct-response copy, configure Meta pixel attributions, and manage budgets to maximize ROAS.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              What is the timeline to onboard a freelance marketing consultant or specialist?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>Onboarding is fast. After a brief discovery call to map scope, we can match you with the right freelance specialist and begin strategy audits within 3 to 5 business days.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              Do your freelancers sign non-disclosure agreements (NDAs)?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>Yes. We prioritize your IP and data security. All freelance specialists sign comprehensive NDAs before gaining access to your accounts, analytics, or staging repositories.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              How do we manage communication and updates?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>You communicate directly with your matched freelancer via a dedicated Slack channel or WhatsApp loop. This ensures instant messaging, quick feedback cycles, and zero agency bureaucratic delay.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              Can I hire a single freelance marketing consultant to design our strategy, and then hire specialist executors?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>Yes. You can hire an experienced marketing consultant to run audit roadmaps and map out your funnel first. Once strategy is set, we can match you with ad managers, designers, or writers to execute.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              Is there a minimum commitment required when hiring freelancers?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>We operate on simple monthly agreements. There are no long-term locked-in contracts, giving you the flexibility to scale team size up or down depending on your current marketing budget.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              What metrics do we track to measure freelance campaign success?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>We focus on bottom-line business metrics: cost-per-acquisition (CPA), qualified leads generated, booked consultations, return on ad spend (ROAS), and organic search visibility trends.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button">
+              What is the first step to get started?
+              <span class="faq-icon">&darr;</span>
+            </button>
+            <div class="faq-answer">
+              <p>Simply fill out the consultation booking form on this page or message us directly via WhatsApp. We will schedule a free discovery call to review your target outcomes and outline your freelance requirements.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Lead Generation Form Section -->
+    <section class="section soft" id="contact" style="padding: 70px 0; background: var(--soft);">
+      <div class="container split" style="display: grid; gap: 3rem; grid-template-columns: 1.15fr 0.85fr;">
+        <div style="text-align: left;">
+          <p class="eyebrow" style="margin: 0 0 0.75rem;">Strategy Call</p>
+          <h2 style="font-size: clamp(1.6rem, 3.5vw, 2.5rem); margin: 0 0 1rem; line-height: 1.15;">Let's Assemble Your Growth Team</h2>
+          <p style="margin: 0; color: var(--text-secondary); font-size: 0.95rem; line-height: 1.6;">Book a consultation call. We will review your conversion goals, assess scope, and match you with premium freelance marketing and dev experts to scale your operations.</p>
+        </div>
+        <form class="form-wrap" data-lead-form style="background: var(--card-bg); border-color: var(--line); margin: 0;">
+          <div class="form-grid" style="grid-template-columns: 1fr;">
+            <div class="field">
+              <label for="lead-name" style="color: var(--text-primary);">Full Name</label>
+              <input id="lead-name" name="name" autocomplete="name" required placeholder="Type your name">
+            </div>
+            <div class="field">
+              <label for="lead-phone" style="color: var(--text-primary);">Phone Number</label>
+              <input id="lead-phone" name="phone" type="tel" autocomplete="tel" required placeholder="+91 99999 99999">
+            </div>
+          </div>
+          <button class="btn btn-primary" type="submit" style="width: 100%; margin-top: 1.5rem;">Book Free Consultation</button>
+          <p class="success-message" data-success-message style="color: var(--accent); font-weight: 700; margin-top: 1rem; text-align: center; display: none;">Thanks! Booking consultation call on WhatsApp...</p>
+        </form>
+      </div>
+    </section>
+
+    <!-- Schema Recommendations -->
+    <script type="application/ld+json">
+    {{
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {{
+          "@type": "Question",
+          "name": "What core marketing services can I hire freelancers for?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "You can hire vetted freelancers for search engine optimization (SEO), local SEO, content writing, copywriting, paid acquisition (Meta Ads, Google Ads), performance marketing, email marketing, creative production (video editing, graphic design, branding), and website development (React, WordPress, MERN stack)."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "Why should I hire digital marketing freelancers in India via JABZEN instead of using Upwork or Fiverr?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "Upwork and Fiverr are general marketplaces flooded with low-cost bids, requiring you to manually screen profiles, negotiate, and manage quality. JABZEN provides a pre-vetted, elite network of independent specialists with proven track records. You work directly with top-tier talent, avoiding agency overhead and platform fees, with structured weekly milestone sprints."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "Do you have local freelancers available in Lucknow, Delhi NCR, and Noida?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "Yes. We have active local marketing freelancers and website developers based in Lucknow, Delhi NCR, Noida, and Gurgaon. They understand local regional search patterns and can coordinate in real-time or meet locally for planning audits."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "Can I hire freelance specialists in other metro cities like Bangalore, Mumbai, Hyderabad, and Pune?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "Absolutely. Our network includes seasoned professionals across major Indian tech and commercial hubs, including Bangalore, Mumbai, Pune, Chennai, Hyderabad, and Ahmedabad, serving clients globally."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "How does hiring a remote freelancer in India work for international clients?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "We support businesses worldwide. Our freelance specialists align their communication, reporting, and weekly standup cadences to your local time zone (EST, GMT, PST, etc.), delivering high-value execution at highly competitive Indian freelance rates."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "Can I hire a freelance social media manager to handle Instagram, Facebook, and LinkedIn growth?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "Yes. You can hire a dedicated freelance social media manager who specializes in content calendars, graphic design, copywriting, and organic engagement strategies for Instagram, Facebook, LinkedIn, and Twitter (X)."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "Do you provide freelance video editors for short-form content like YouTube Shorts and Instagram Reels?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "Yes. Creative production is a core strength. You can hire video editors to script high-retention hooks, apply dynamic caption styling, sound overlays, and complete viral post-production for short-form vertical media."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "How do I hire a freelance SEO expert to rank our local business in specific cities?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "You can hire a freelance SEO expert specializing in local search optimization. They manage your Google Business Profile, target localized search intent (e.g., in Noida, Gurgaon, or Lucknow), build directory citations, and establish local search dominance."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "Do your freelance SEO specialists optimize for AI search engines like ChatGPT, Gemini, and Perplexity?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "Yes. Our SEO experts use cutting-edge Generative Engine Optimization (GEO) and Answer Engine Optimization (AEO) frameworks. We optimize schemas, structure QA elements, and target semantic terms so your brand is cited inside AI search outputs and Google AI Overviews."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "Can I hire a freelance website developer for custom React or WordPress development?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "Yes, we provide full-stack developers. You can hire a React developer for speed-critical glassmorphic web apps, a WordPress developer for marketing layouts and corporate sites, or MERN stack developers for customized database dashboards."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "What is the typical pricing model when hiring digital marketing freelancers in India?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "We work on a flat, weekly or monthly milestone-driven retainer structure. This eliminates hourly tracking disputes and ensures you know exactly what assets (e.g., ad creatives, blog posts, code commits) are deployed each week."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "Can I hire a freelance content writer or copywriter for sales copies and blog posts?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "Yes. Our freelance copywriters and content writers specialize in direct-response copy, email marketing campaigns, sales pages, and SEO-optimized editorial blog posts designed to convert search traffic."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "How do you ensure the experience and E-E-A-T of freelancers?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "We only accept freelancers with a minimum of 5 years of active client execution. Every specialist undergoes a review of live project files, past campaign logs, and revenue attribution metrics before joining our network."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "Can I hire freelance Google Ads and Meta Ads experts to launch and scale our paid funnels?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "Yes, you can hire dedicated performance ads freelancers. They design ad graphics, write direct-response copy, configure Meta pixel attributions, and manage budgets to maximize ROAS."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "What is the timeline to onboard a freelance marketing consultant or specialist?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "Onboarding is fast. After a brief discovery call to map scope, we can match you with the right freelance specialist and begin strategy audits within 3 to 5 business days."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "Do your freelancers sign non-disclosure agreements (NDAs)?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "Yes. We prioritize your IP and data security. All freelance specialists sign comprehensive NDAs before gaining access to your accounts, analytics, or staging repositories."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "How do we manage communication and updates?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "You communicate directly with your matched freelancer via a dedicated Slack channel or WhatsApp loop. This ensures instant messaging, quick feedback cycles, and zero agency bureaucratic delay."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "Can I hire a single freelance marketing consultant to design our strategy, and then hire specialist executors?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "Yes. You can hire an experienced marketing consultant to run audit roadmaps and map out your funnel first. Once strategy is set, we can match you with ad managers, designers, or writers to execute."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "Is there a minimum commitment required when hiring freelancers?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "We operate on simple monthly agreements. There are no long-term locked-in contracts, giving you the flexibility to scale team size up or down depending on your current marketing budget."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "What metrics do we track to measure freelance campaign success?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "We focus on bottom-line business metrics: cost-per-acquisition (CPA), qualified leads generated, booked consultations, return on ad spend (ROAS), and organic search visibility trends."
+          }}
+        }},
+        {{
+          "@type": "Question",
+          "name": "What is the first step to get started?",
+          "acceptedAnswer": {{
+            "@type": "Answer",
+            "text": "Simply fill out the consultation booking form on this page or message us directly via WhatsApp. We will schedule a free discovery call to review your target outcomes and outline your freelance requirements."
+          }}
+        }}
+      ]
+    }}
+    </script>
+
+    <script type="application/ld+json">
+    {{
+      "@context": "https://schema.org",
+      "@type": "ProfessionalService",
+      "name": "JABZEN",
+      "image": "https://jabzen.com/assets/logo-monogram.png",
+      "url": "https://jabzen.com/hire-marketing-freelancers",
+      "telephone": "+918840863659",
+      "priceRange": "$$",
+      "address": {{
+        "@type": "PostalAddress",
+        "addressLocality": "Lucknow",
+        "addressRegion": "Uttar Pradesh",
+        "addressCountry": "IN"
+      }},
+      "areaServed": [
+        {{"@type": "City", "name": "Lucknow"}},
+        {{"@type": "City", "name": "Delhi NCR"}},
+        {{"@type": "City", "name": "Noida"}},
+        {{"@type": "City", "name": "Gurgaon"}},
+        {{"@type": "City", "name": "Bangalore"}},
+        {{"@type": "City", "name": "Mumbai"}},
+        {{"@type": "City", "name": "Hyderabad"}},
+        {{"@type": "City", "name": "Pune"}},
+        {{"@type": "City", "name": "Chennai"}},
+        {{"@type": "City", "name": "Ahmedabad"}},
+        {{"@type": "Country", "name": "India"}}
+      ]
+    }}
+    </script>
+
+    <script type="application/ld+json">
+    {{
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {{
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://jabzen.com/"
+        }},
+        {{
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Hire Freelancers",
+          "item": "https://jabzen.com/hire-marketing-freelancers"
+        }}
+      ]
+    }}
+    </script>
+  </main>
+"""
+        else:
+            body_html = f"""  <main id="main">
     <!-- Hero Section -->
     <section class="hero">
       <div class="hero-grid">
@@ -482,20 +1155,7 @@ def generate_blog_page():
             <div class="mobile-feed-controls mobile-only" style="display: none; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; gap: 1rem;">
               <button class="btn btn-outline" id="blog-sidebar-toggle" style="flex: 1; justify-content: center; font-weight: 700; border-radius: 30px; font-size: 0.85rem; padding: 0.6rem 1.25rem; display: flex; align-items: center; gap: 8px;"><i class="fa-solid fa-filter"></i> Categories &amp; Feed Menu</button>
             </div>
-            <!-- Composer Card -->
-            <div class="feed-composer-card" id="feed-composer-card">
-              <div class="composer-top-row">
-                <img id="composer-user-avatar" class="composer-user-avatar" src="https://www.gravatar.com/avatar/?d=mp" alt="">
-                <div class="composer-input-wrap">
-                  <h4 id="composer-greeting" class="composer-greeting">What's on your mind, Guest?</h4>
-                  <textarea id="composer-placeholder-input" class="composer-placeholder-input" placeholder="Share your thoughts..." readonly onclick="window.toggleDrawer(true, 'write')"></textarea>
-                </div>
-              </div>
-              <div class="composer-actions-row">
-                <button class="composer-action-btn" onclick="window.toggleDrawer(true, 'write')"><i class="fa-solid fa-pen-to-square"></i> Write Article</button>
-                <button class="composer-action-btn" onclick="window.toggleDrawer(true, 'write')"><i class="fa-solid fa-arrow-up-from-bracket"></i> Upload</button>
-              </div>
-            </div>
+
 
             <!-- Main Post list feed -->
             <div id="dynamic-blogs-container"></div>
@@ -665,7 +1325,7 @@ def generate_blog_page():
                 <div id="phone-input-group" style="display: flex; flex-direction: column; gap: 1rem;">
                   <div class="field" style="margin: 0; display: flex; flex-direction: column; gap: 0.4rem;">
                     <label for="auth-phone" style="color: var(--text-primary); font-size: 0.85rem; font-weight: 600;">Phone Number (with country code, e.g., +91XXXXXXXXXX) *</label>
-                    <input id="auth-phone" type="tel" required placeholder="+91 880863659" style="width: 100%; border-radius: var(--radius-soft); background: var(--soft); border: 1px solid var(--border-color); color: var(--text-primary); padding: 0.65rem;">
+                    <input id="auth-phone" type="tel" required placeholder="+91 8840863659" style="width: 100%; border-radius: var(--radius-soft); background: var(--soft); border: 1px solid var(--border-color); color: var(--text-primary); padding: 0.65rem;">
                   </div>
                   <!-- Recaptcha Container -->
                   <div id="recaptcha-container" style="margin: 0.25rem 0;"></div>
@@ -769,64 +1429,8 @@ def generate_blog_page():
           <div>
             
             <!-- Tab 1: Write Blog Form -->
-            <div id="tab-content-write" style="display: block;">
-              <form id="write-blog-form">
-                <h3 id="form-heading" style="font-size: 1.1rem; color: var(--text-primary); margin: 0 0 1rem 0; font-weight: 700;">Publish a New Post</h3>
-                <input type="hidden" id="editing-doc-id" value="">
-                
-                <div style="display: flex; flex-direction: column; gap: 1rem; margin-bottom: 1.25rem;">
-                  <div class="field" style="margin: 0; display: flex; flex-direction: column; gap: 0.4rem;">
-                    <label for="blog-title" style="color: var(--text-primary); font-weight: 600; font-size: 0.85rem;">Title *</label>
-                    <input id="blog-title" required placeholder="The future of search engines..." style="width: 100%; border-radius: var(--radius-soft); background: var(--soft); border: 1px solid var(--border-color); color: var(--text-primary); padding: 0.65rem; font-size: 0.88rem;">
-                  </div>
-                  <div class="field" style="margin: 0; display: flex; flex-direction: column; gap: 0.4rem;">
-                    <label for="blog-category" style="color: var(--text-primary); font-weight: 600; font-size: 0.85rem;">Category *</label>
-                    <select id="blog-category" style="width: 100%; border-radius: var(--radius-soft); background: var(--soft); border: 1px solid var(--border-color); color: var(--text-primary); padding: 0.65rem; font-size: 0.88rem; cursor: pointer;">
-                      <option value="Blog">Blog</option>
-                      <option value="Story">Story</option>
-                      <option value="Poetry">Poetry</option>
-                      <option value="Article">Article</option>
-                      <option value="Other">Other</option>
-                      <option value="SEO">SEO</option>
-                      <option value="AI Marketing">AI Marketing</option>
-                      <option value="Meta Ads">Meta Ads</option>
-                      <option value="Google Ads">Google Ads</option>
-                      <option value="Branding">Branding</option>
-                      <option value="Strategy">Strategy</option>
-                    </select>
-                  </div>
-                  <div class="field" style="margin: 0; display: flex; flex-direction: column; gap: 0.4rem;">
-                    <label for="blog-visibility" style="color: var(--text-primary); font-weight: 600; font-size: 0.85rem;">Visibility *</label>
-                    <select id="blog-visibility" style="width: 100%; border-radius: var(--radius-soft); background: var(--soft); border: 1px solid var(--border-color); color: var(--text-primary); padding: 0.65rem; font-size: 0.88rem; cursor: pointer;">
-                      <option value="Public">Public</option>
-                      <option value="Private">Private</option>
-                    </select>
-                  </div>
-                  <div class="field" style="margin: 0; display: flex; flex-direction: column; gap: 0.4rem;">
-                    <label for="blog-company" style="color: var(--text-primary); font-weight: 600; font-size: 0.85rem;">Display Role/Company *</label>
-                    <input id="blog-company" required placeholder="Acme Corp / Writer" style="width: 100%; border-radius: var(--radius-soft); background: var(--soft); border: 1px solid var(--border-color); color: var(--text-primary); padding: 0.65rem; font-size: 0.88rem;">
-                  </div>
-                  <div class="field" style="margin: 0; display: flex; flex-direction: column; gap: 0.4rem;">
-                    <label for="blog-image" style="color: var(--text-primary); font-weight: 600; font-size: 0.85rem;">Cover Image (Optional)</label>
-                    <input id="blog-image" type="file" accept="image/*" style="width: 100%; border-radius: var(--radius-soft); background: var(--soft); border: 1px solid var(--border-color); color: var(--text-primary); padding: 0.5rem; font-size: 0.85rem;">
-                    <span id="image-size-error" style="color: #ff4d4d; font-size: 0.78rem; display: none; margin-top: 4px; font-weight: 700;">File size exceeds 1MB. Please choose a smaller image.</span>
-                  </div>
-                </div>
-
-                <div class="field" style="margin-bottom: 1.25rem; display: flex; flex-direction: column; gap: 0.4rem;">
-                  <label for="blog-content" style="color: var(--text-primary); font-weight: 600; font-size: 0.85rem;">Content *</label>
-                  <textarea id="blog-content" required placeholder="Write content here..." rows="8" style="width: 100%; border-radius: var(--radius-soft); background: var(--soft); border: 1px solid var(--border-color); color: var(--text-primary); padding: 0.65rem; font-size: 0.88rem; font-family: inherit; line-height: 1.6; resize: vertical;"></textarea>
-                </div>
-                
-                <div id="image-preview-wrap" style="display: none; margin-bottom: 1.25rem; border: 1px solid var(--border-color); border-radius: var(--radius-soft); overflow: hidden; max-width: 200px; aspect-ratio: 16/9;">
-                  <img id="image-preview" src="" alt="Preview" style="width: 100%; height: 100%; object-fit: cover;">
-                </div>
-
-                <div style="display: flex; gap: 1rem;">
-                  <button type="submit" id="submit-blog-btn" class="btn btn-primary" style="padding: 0.55rem 1.5rem; font-weight: 900; border-radius: 30px; font-size: 0.85rem;"><i class="fa-solid fa-circle-check"></i> Publish Post</button>
-                  <button type="button" id="cancel-write-btn" class="btn btn-outline" onclick="window.toggleDrawer(false)" style="padding: 0.55rem 1.5rem; border-radius: 30px; font-size: 0.85rem;">Cancel</button>
-                </div>
-              </form>
+            <div id="tab-content-write" style="display: block; height: calc(100vh - 120px);">
+              <iframe id="editor-iframe" src="about:blank" style="width: 100%; height: 100%; border: none; border-radius: var(--radius-soft); background: var(--bg-secondary);"></iframe>
             </div>
             
             <!-- Tab 2: Manage My Blogs List -->
@@ -976,7 +1580,7 @@ def generate_contact_page():
           <h2>Direct Communication Channels For Rapid Scaling And Project Onboarding</h2>
           <p class="lead" style="text-align: left; margin-top: 1rem; color: var(--text-secondary);">We serve global clients with high-velocity marketing pipelines. Reach out via WhatsApp or submit the form for replies.</p>
           <div style="margin-top: 2rem; display: flex; flex-direction: column; gap: 1rem; color: var(--text-primary);">
-            <div><strong><i class="fa-solid fa-phone" style="color: var(--accent); margin-right: 8px;"></i> Phone / WhatsApp:</strong> <a href="https://wa.me/91880863659" style="color: var(--accent); font-weight: 700;">+91 880863659</a></div>
+            <div><strong><i class="fa-solid fa-phone" style="color: var(--accent); margin-right: 8px;"></i> Phone / WhatsApp:</strong> <a href="https://wa.me/918840863659" style="color: var(--accent); font-weight: 700;">+91 8840863659</a></div>
             <div><strong><i class="fa-solid fa-envelope" style="color: var(--accent); margin-right: 8px;"></i> Email:</strong> info@jabzen.com</div>
             <div><strong><i class="fa-solid fa-location-dot" style="color: var(--accent); margin-right: 8px;"></i> Location:</strong> India (Global Delivery)</div>
           </div>
@@ -1111,38 +1715,50 @@ def generate_about_page():
       <div class="container">
         <div class="philosophy-split reveal">
           <div class="philosophy-left">
-            <span class="eyebrow">Current Focus</span>
-            <h2 id="today-heading" style="font-size: clamp(2rem, 4vw, 3rem);">What Jabzen Is Today</h2>
+            <span class="eyebrow">Complete Digital Services</span>
+            <h2 id="today-heading" style="font-size: clamp(2rem, 4vw, 3rem);">What I Do For My Partners</h2>
           </div>
           <div class="philosophy-right">
-            <p style="font-size: 1.1rem; margin-bottom: 1.5rem; color: var(--text-primary);">Today, Jabzen operates as a creative marketing and storytelling company. Our mission is not merely marketing, but helping ideas reach people through clear and aesthetic communication.</p>
-            <p>Our focus includes content creation, brand storytelling, digital growth, and educational blogs.</p>
+            <p style="font-size: 1.1rem; margin-bottom: 1.5rem; color: var(--text-primary);">Instead of managing multiple unresponsive freelancers or dealing with slow agency chains, you can rely on one trusted partner for your digital presence. Here is what I execute personally:</p>
+            <ul style="column-count: 2; column-gap: 2rem; list-style-type: '✔ '; padding-left: 1.5rem; line-height: 1.8;">
+              <li>SEO Content &amp; Blog Writing</li>
+              <li>AI-Optimized Content</li>
+              <li>Social Media Creation</li>
+              <li>Instagram &amp; Facebook Management</li>
+              <li>YouTube Channel Management</li>
+              <li>Video Editing (Long &amp; Shorts/Reels)</li>
+              <li>Thumbnail Design &amp; Graphics</li>
+              <li>WordPress Development</li>
+              <li>Landing Page Design</li>
+              <li>Search Optimization (SEO, AEO, GEO)</li>
+              <li>Personal Brand Support</li>
+            </ul>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- The Future Is Open -->
-    <section class="section secondary-bg" aria-labelledby="future-heading">
+    <!-- Why Choose JABZEN -->
+    <section class="section secondary-bg" aria-labelledby="why-heading">
       <div class="container">
         <div class="services-intro reveal" style="max-width: 700px; margin-bottom: 3rem;">
-          <span class="eyebrow">Possibilities</span>
-          <h2 id="future-heading" style="font-size: clamp(2rem, 4vw, 3rem);">The Future is Open</h2>
-          <p style="color: var(--text-secondary); margin-top: 1rem;">We don't describe our future plans as promises, but as possibilities. Creativity grows through exploration, and we intentionally keep the future open to new forms of expression:</p>
+          <span class="eyebrow">Why Choose JABZEN</span>
+          <h2 id="why-heading" style="font-size: clamp(2rem, 4vw, 3rem);">Direct, Quality-First Execution</h2>
+          <p style="color: var(--text-secondary); margin-top: 1rem;">No junior interns, no templates, no agency markups. Just solid work delivered on time.</p>
         </div>
         
         <div class="about-grid-3 reveal">
           <div class="grid-card">
-            <h3 class="grid-card-title">Storytelling &amp; Media</h3>
-            <p class="grid-card-desc">Ventures into creative productions, short films, media projects, and digital ecosystems that explore storytelling.</p>
+            <h3 class="grid-card-title">1-on-1 Communication</h3>
+            <p class="grid-card-desc">Work directly with the founder. Get fast replies on WhatsApp or Slack without account managers slowing things down.</p>
           </div>
           <div class="grid-card">
-            <h3 class="grid-card-title">Education &amp; Writing</h3>
-            <p class="grid-card-desc">Building platforms and content ecosystems designed to share what we have learned about writing and marketing.</p>
+            <h3 class="grid-card-title">Complete Digital Roof</h3>
+            <p class="grid-card-desc">From coding a responsive WordPress landing page to writing SEO posts and editing video Reels all handled by one person.</p>
           </div>
           <div class="grid-card">
-            <h3 class="grid-card-title">Art &amp; Music</h3>
-            <p class="grid-card-desc">Music-related creative projects, digital products, and new forms of creative expression that do not yet exist today.</p>
+            <h3 class="grid-card-title">Transparent &amp; Flexible</h3>
+            <p class="grid-card-desc">Affordable freelance pricing, transparent workflow, timely deliveries, and zero complex agency retainers.</p>
           </div>
         </div>
       </div>
@@ -1212,6 +1828,7 @@ def generate_sitemap():
         ("performance-marketing", "0.9", "weekly"),
         ("creative-services", "0.9", "weekly"),
         ("ai-solutions", "0.9", "weekly"),
+        ("hire-marketing-freelancers", "0.9", "weekly"),
         ("about", "0.8", "weekly"),
         ("blog", "0.8", "weekly"),
         ("contact", "0.8", "monthly"),
@@ -1297,6 +1914,10 @@ def generate_sitemap_page():
                 <a href="ai-solutions" style="font-weight: 700; color: var(--text-primary); text-decoration: none; font-size: 1rem; display: inline-block; margin-bottom: 0.25rem;">AI Marketing Solutions</a>
                 <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.4;">Virtual guide presenters, voice cloning, and workflow automations.</p>
               </li>
+              <li>
+                <a href="hire-marketing-freelancers" style="font-weight: 700; color: var(--text-primary); text-decoration: none; font-size: 1rem; display: inline-block; margin-bottom: 0.25rem;">Hire Digital Marketing Freelancers</a>
+                <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.4;">Access elite independent specialists in India for SEO, Ads, content, and web development.</p>
+              </li>
             </ul>
           </div>
 
@@ -1346,7 +1967,8 @@ def main():
     html_files = [
         "index.html", "search-marketing.html", "performance-marketing.html",
         "creative-services.html", "ai-solutions.html", "about.html",
-        "contact.html", "sitemap.html", "blog.html", "read-blog.html"
+        "contact.html", "sitemap.html", "blog.html", "read-blog.html",
+        "hire-marketing-freelancers.html"
     ]
     for html_file in html_files:
         if os.path.exists(html_file):

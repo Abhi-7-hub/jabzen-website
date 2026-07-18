@@ -159,6 +159,12 @@ const firebaseConfig = {
   measurementId: "G-GX7EF2NGE3"
 };
 
+// Cloudinary Configuration for Image Uploads
+const cloudinaryConfig = {
+  cloudName: "v20nli3u",
+  uploadPreset: "di2lumyx"
+};
+
 let db = null;
 let auth = null;
 let storage = null;
@@ -537,10 +543,24 @@ document.addEventListener("DOMContentLoaded", () => {
   window.customizeNavbarForCurrentPage = () => {
     const isBlogPage = document.body.classList.contains("page-blog");
     
-    // Hide Write link and Write button on all pages
-    document.querySelectorAll(".nav-write-link, #nav-write-btn").forEach(el => {
-      el.style.setProperty("display", "none", "important");
-    });
+    // Toggle Write button based on user login (separated by desktop vs mobile selectors)
+    const navWriteBtn = document.getElementById("nav-write-btn");
+    if (navWriteBtn) {
+      if (currentUser) {
+        navWriteBtn.style.setProperty("display", "inline-flex", "important");
+      } else {
+        navWriteBtn.style.setProperty("display", "none", "important");
+      }
+    }
+
+    const mobileWriteBtn = document.querySelector(".nav-write-link.mobile-only");
+    if (mobileWriteBtn) {
+      if (currentUser) {
+        mobileWriteBtn.style.setProperty("display", "", "important"); // let CSS show it on mobile
+      } else {
+        mobileWriteBtn.style.setProperty("display", "none", "important");
+      }
+    }
     
     // Desktop Profile dropdown (all pages if logged in)
     const headerUserProfile = document.getElementById("header-user-profile");
@@ -795,10 +815,16 @@ document.addEventListener("DOMContentLoaded", () => {
       if (mobileProfileName) mobileProfileName.textContent = profile.name;
       if (mobileProfileEmail) mobileProfileEmail.textContent = user.email;
       if (mobileLoginBtn) mobileLoginBtn.style.display = "none";
+      
+      const desktopLoginBtn = document.getElementById("header-login-btn");
+      if (desktopLoginBtn) desktopLoginBtn.style.setProperty("display", "none", "important");
     } else {
       if (headerUserProfile) headerUserProfile.style.display = "none";
       if (mobileUserProfile) mobileUserProfile.style.display = "none";
       if (mobileLoginBtn) mobileLoginBtn.style.display = ""; // falls back to CSS mobile display
+      
+      const desktopLoginBtn = document.getElementById("header-login-btn");
+      if (desktopLoginBtn) desktopLoginBtn.style.setProperty("display", "", "important");
     }
 
     // Sync Left Sidebar Profile & Composer Greeting (all pages/blog page)
@@ -1055,11 +1081,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!backdrop) {
       backdrop = document.createElement("div");
       backdrop.id = "notifications-modal-backdrop";
-      backdrop.style.cssText = "display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(8px); z-index: 2000; align-items: center; justify-content: center; padding: 1rem; box-sizing: border-box; transition: opacity 0.2s ease;";
+      backdrop.style.cssText = "display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(8px); z-index: 2000; align-items: center; justify-content: center; padding: 1rem; box-sizing: border-box; transition: opacity 0.2s ease; opacity: 0;";
       backdrop.onclick = window.closeNotificationsModal;
       backdrop.innerHTML = `
-        <div class="notifications-modal-card" onclick="event.stopPropagation()" style="background: var(--bg-secondary); border: 1px solid var(--border-color); width: 460px; max-width: 100%; border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,0.5); overflow: hidden; display: flex; flex-direction: column; max-height: 80vh; position: relative;">
-          <button class="profile-modal-close" onclick="window.closeNotificationsModal()" style="position: absolute; top: 1.25rem; right: 1.25rem; background: none; border: none; font-size: 1.5rem; color: var(--text-secondary); cursor: pointer; line-height: 1; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 50%;">&times;</button>
+        <div class="notifications-modal-card" onclick="event.stopPropagation()" style="background: var(--bg-secondary); border: 1px solid var(--border-color); width: 460px; max-width: 100%; border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,0.5); overflow: hidden; display: flex; flex-direction: column; max-height: 80vh; position: relative; transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); transform: scale(0.95);">
+          <button class="profile-modal-close" onclick="window.closeNotificationsModal()" style="position: absolute; top: 1.25rem; right: 1.25rem; background: none; border: none; font-size: 1.5rem; color: var(--text-secondary); cursor: pointer; line-height: 1; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 50%">&times;</button>
           <div style="padding: 1.5rem; border-bottom: 1px solid var(--border-color);">
             <h3 style="margin: 0; font-family: var(--font-heading); font-size: 1.3rem; color: var(--text-primary); font-weight: 700; display: flex; align-items: center; gap: 8px;">
               <i class="fa-solid fa-bell" style="color: var(--brand-primary);"></i> Notifications
@@ -1078,13 +1104,19 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     renderNotificationsList();
     backdrop.style.display = "flex";
-    setTimeout(() => backdrop.style.opacity = "1", 10);
+    setTimeout(() => {
+      backdrop.style.opacity = "1";
+      const card = backdrop.querySelector(".notifications-modal-card");
+      if (card) card.style.transform = "scale(1)";
+    }, 10);
   };
 
   window.closeNotificationsModal = () => {
     const backdrop = document.getElementById("notifications-modal-backdrop");
     if (backdrop) {
       backdrop.style.opacity = "0";
+      const card = backdrop.querySelector(".notifications-modal-card");
+      if (card) card.style.transform = "scale(0.95)";
       setTimeout(() => backdrop.style.display = "none", 200);
     }
   };
@@ -1563,12 +1595,28 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
   // --- EDITOR DRAWER CONTROLS ---
-  window.toggleDrawer = (show, defaultTab = null) => {
+  window.toggleDrawer = (show, defaultTab = null, editId = null) => {
     const drawer = document.getElementById("editor-drawer");
     const backdrop = document.getElementById("drawer-backdrop");
     if (!drawer || !backdrop) return;
 
     if (show) {
+      const activeTab = defaultTab || (currentUser ? 'manage' : 'auth');
+      
+      if (activeTab === 'write') {
+        drawer.classList.add("is-wide");
+        // Load the iframe
+        const iframe = document.getElementById("editor-iframe");
+        if (iframe) {
+          const url = editId ? `/blog/edit/${editId}?embed=true` : `/blog/write?embed=true`;
+          if (iframe.src !== window.location.origin + url) {
+            iframe.src = url;
+          }
+        }
+      } else {
+        drawer.classList.remove("is-wide");
+      }
+
       drawer.classList.add("active");
       backdrop.classList.add("active");
       document.body.style.overflow = "hidden"; // Prevent scrolling behind drawer
@@ -1576,11 +1624,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // Auto focus fields & switch to appropriate tab
       if (currentUser) {
         if (typeof setDashboardTab === "function") {
-          setDashboardTab(defaultTab || "manage");
-        }
-        if (defaultTab === "write") {
-          const titleInput = document.getElementById("blog-title");
-          if (titleInput) titleInput.focus();
+          setDashboardTab(activeTab);
         }
       } else {
         const emailInput = document.getElementById("auth-email");
@@ -1588,6 +1632,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     } else {
       drawer.classList.remove("active");
+      drawer.classList.remove("is-wide");
       const blogLeftSidebar = document.querySelector(".blog-left-sidebar");
       if (blogLeftSidebar) {
         blogLeftSidebar.classList.remove("active");
@@ -1599,12 +1644,28 @@ document.addEventListener("DOMContentLoaded", () => {
       if (window.location.hash === "#write") {
         window.history.pushState(null, null, " ");
       }
+      // Reset iframe to about:blank to free up memory
+      const iframe = document.getElementById("editor-iframe");
+      if (iframe) {
+        iframe.src = "about:blank";
+      }
     }
   };
 
+  // Listen for iframe communication events (close drawer and refresh lists)
+  window.addEventListener("message", (event) => {
+    if (event.data && event.data.action === "closeDrawer") {
+      window.toggleDrawer(false);
+      if (event.data.published) {
+        if (typeof loadUserBlogsList === "function") loadUserBlogsList();
+        if (typeof window.fetchAndRenderBlogs === "function") window.fetchAndRenderBlogs();
+      }
+    }
+  });
+
   const handleHashRouting = () => {
     if (window.location.hash === "#write") {
-      window.toggleDrawer(true, "write");
+      window.location.href = "/blog/write";
     } else if (window.location.hash === "#login" || window.location.hash === "#blog-auth-section" || window.location.hash === "#signin") {
       window.toggleDrawer(true);
     }
@@ -1614,10 +1675,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.querySelectorAll(".nav-write-link").forEach((btn) => {
     btn.addEventListener("click", (e) => {
-      if (window.location.pathname.includes("blog") || document.getElementById("editor-drawer")) {
-        e.preventDefault();
-        window.toggleDrawer(true, "write");
-      }
+      e.preventDefault();
+      window.location.href = "/blog/write";
     });
   });
 
@@ -1698,11 +1757,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const imagePreview = document.getElementById("image-preview");
     const cancelWriteBtn = document.getElementById("cancel-write-btn");
     const submitBlogBtn = document.getElementById("submit-blog-btn");
+    const analyzeBlogBtn = document.getElementById("analyze-blog-btn");
+    const analysisReportContainer = document.getElementById("analysis-report-container");
     dynamicBlogsContainer = document.getElementById("dynamic-blogs-container");
 
     let base64ImageString = "";
     let selectedImageFile = null;
     let isSignUpMode = false;
+    let lastAnalysisResult = null;
+    let isContentAnalyzed = false;
 
     // Auth Mode Switching (Sign In vs Register) & switch link bottom updates
     const authModeSwitchP = document.getElementById("auth-mode-switch-p");
@@ -2214,35 +2277,64 @@ document.addEventListener("DOMContentLoaded", () => {
   if (tabBtnWrite) tabBtnWrite.addEventListener("click", () => setDashboardTab("write"));
   if (tabBtnManage) tabBtnManage.addEventListener("click", () => setDashboardTab("manage"));
 
+  // Helper to compress images client-side before Base64 conversion to prevent Firestore 1MB document size limit errors
+  function compressImageBeforeUpload(file, callback) {
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        let width = img.width;
+        let height = img.height;
+        const MAX_DIM = 1200;
+
+        if (width > MAX_DIM || height > MAX_DIM) {
+          if (width > height) {
+            height = Math.round((height * MAX_DIM) / width);
+            width = MAX_DIM;
+          } else {
+            width = Math.round((width * MAX_DIM) / height);
+            height = MAX_DIM;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+
+        // Convert to optimized JPEG with 0.75 quality
+        const compressedBase64 = canvas.toDataURL("image/jpeg", 0.75);
+        callback(compressedBase64);
+      };
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
   // 6. Image Picker & Processing
   if (blogImageInput) {
     blogImageInput.addEventListener("change", (e) => {
       const file = e.target.files[0];
       if (!file) return;
 
-      if (file.size > 1024 * 1024) {
-        if (imageSizeError) imageSizeError.style.display = "block";
-        blogImageInput.value = "";
-        if (imagePreviewWrap) imagePreviewWrap.style.display = "none";
-        base64ImageString = "";
-        selectedImageFile = null;
-        return;
-      }
-
       if (imageSizeError) imageSizeError.style.display = "none";
       selectedImageFile = file;
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        base64ImageString = event.target.result;
+      
+      // Automatically compress and resize the image in the browser
+      compressImageBeforeUpload(file, (compressedBase64) => {
+        base64ImageString = compressedBase64;
         if (imagePreview) imagePreview.src = base64ImageString;
         if (imagePreviewWrap) imagePreviewWrap.style.display = "block";
-      };
-      reader.readAsDataURL(file);
+      });
     });
   }
 
   const clearEditor = () => {
     if (writeBlogForm) writeBlogForm.reset();
+    if (window.tiptapEditor) {
+      window.tiptapEditor.commands.setContent("");
+    }
     if (editingDocIdInput) editingDocIdInput.value = "";
     if (formHeading) formHeading.textContent = "Publish a New Post";
     if (submitBlogBtn) submitBlogBtn.innerHTML = '<i class="fa-solid fa-circle-check"></i> Publish Post';
@@ -2260,6 +2352,10 @@ document.addEventListener("DOMContentLoaded", () => {
       const profile = parseUserProfile(currentUser);
       if (blogCompanyInput) blogCompanyInput.value = profile.company;
     }
+
+    isContentAnalyzed = false;
+    lastAnalysisResult = null;
+    if (analysisReportContainer) analysisReportContainer.style.display = "none";
   };
 
   if (cancelWriteBtn) {
@@ -2269,94 +2365,483 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // 7. Write/Update Submit Handler
-  writeBlogForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!db) {
-      alert("Database connection is inactive. Configure Firebase API keys.");
-      return;
-    }
-    if (!currentUser) {
-      alert("Please log in to publish a post.");
-      return;
-    }
+  // Hook up Content Quality Engine Analyze Button
+  if (analyzeBlogBtn) {
+    analyzeBlogBtn.addEventListener("click", async () => {
+      if (!window.runContentIntelligenceEngine) {
+        alert("Engine loading... Please try again in a moment.");
+        return;
+      }
+      
+      const title = blogTitleInput.value.trim();
+      const content = window.tiptapEditor ? window.tiptapEditor.getHTML().trim() : document.getElementById("blog-content").value.trim();
+      if (!title || !content) {
+        alert("Please write both a Title and Content before running the analysis.");
+        return;
+      }
 
-    const editId = editingDocIdInput.value;
-    const isEditing = editId !== "";
-    
+      analyzeBlogBtn.disabled = true;
+      const originalText = analyzeBlogBtn.innerHTML;
+      analyzeBlogBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Analyzing...';
 
+      try {
+        // Fetch existing fingerprints from DB for duplicate checking
+        const fingerprints = [];
+        if (db) {
+          const snapshot = await db.collection("blog_fingerprints").get();
+          snapshot.forEach(docSnap => {
+            fingerprints.push({ id: docSnap.id, ...docSnap.data() });
+          });
+        }
 
-    const originalText = submitBlogBtn.innerHTML;
-    submitBlogBtn.disabled = true;
-    submitBlogBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
+        // Fetch engine settings configuration
+        let config = {
+          minWordCount: 300,
+          maxWordCount: 3000,
+          publishingThreshold: 75,
+          draftThreshold: 60,
+          duplicateThreshold: 0.60,
+          weights: {
+            originalValue: 25,
+            searchIntent: 15,
+            humanValue: 15,
+            seo: 15,
+            readability: 10,
+            structure: 10,
+            experience: 5,
+            aiSearchReadiness: 5,
+            duplicate: 5,
+            spam: 5
+          }
+        };
 
-    const profile = parseUserProfile(currentUser);
-
-    const blogData = {
-      title: blogTitleInput.value.trim(),
-      category: blogCategorySelect.value,
-      company: blogCompanyInput.value.trim(),
-      visibility: document.getElementById("blog-visibility")?.value || "Public",
-      content: document.getElementById("blog-content").value.trim(),
-      authorName: profile.name,
-      authorEmail: currentUser.email || "",
-      authorPhoto: currentUser.photoURL || `https://ui-avatars.com/avatar/?d=mp`,
-      authorUid: currentUser.uid,
-      lastModified: firebase.firestore.FieldValue.serverTimestamp()
-    };
-
-    try {
-      // Handle Image Upload to Firebase Storage (or Mock fallback)
-      if (selectedImageFile) {
-        if (isMockFirebase || !storage) {
-          // Fallback to local Base64 string for mock mode
-          blogData.image = base64ImageString;
-        } else {
-          try {
-            // Upload actual file to Storage
-            const fileExtension = selectedImageFile.name.split('.').pop();
-            const fileName = `blog_${Date.now()}_${Math.random().toString(36).substring(2, 9)}.${fileExtension}`;
-            const storageRef = storage.ref().child(`blog-covers/${fileName}`);
-            
-            submitBlogBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading Image...';
-            const uploadSnapshot = await storageRef.put(selectedImageFile);
-            const downloadUrl = await uploadSnapshot.ref.getDownloadURL();
-            blogData.image = downloadUrl;
-          } catch (storageErr) {
-            console.warn("Storage upload failed, falling back to Base64 image:", storageErr);
-            // Fallback to Base64 text string in Firestore database
-            blogData.image = base64ImageString;
+        if (db) {
+          const settingsSnap = await db.collection("settings").doc("engine_config").get();
+          if (settingsSnap.exists) {
+            config = { ...config, ...settingsSnap.data() };
           }
         }
-      } else if (base64ImageString) {
-        // Fallback for mock if only base64 string is present (e.g. from editing)
-        blogData.image = base64ImageString;
-      }
 
-      submitBlogBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving Post...';
+        const editId = editingDocIdInput.value;
+        const postData = {
+          id: editId || "",
+          title: title,
+          category: blogCategorySelect.value,
+          company: blogCompanyInput.value.trim(),
+          content: content,
+          slug: title.toLowerCase().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-"),
+          metaDescription: title + " learn more here.",
+          image: base64ImageString || "",
+          authorName: currentUser?.displayName || "Author",
+          authorEmail: currentUser?.email || ""
+        };
 
-      if (isEditing) {
-        await db.collection("blogs").doc(editId).update(blogData);
-        alert("Success! Your blog post has been updated.");
-      } else {
-        blogData.createdAt = firebase.firestore.FieldValue.serverTimestamp();
-        blogData.likes = 0;
-        blogData.commentsCount = 0;
-        blogData.sharesCount = 0;
-        await db.collection("blogs").add(blogData);
-        alert("Success! Your blog post has been published.");
+        const report = await window.runContentIntelligenceEngine(postData, fingerprints, config);
+        lastAnalysisResult = report;
+        isContentAnalyzed = true;
+
+        renderAnalysisReport(report);
+      } catch (err) {
+        console.error("Analysis failed:", err);
+        alert("Failed to analyze article: " + err.message);
+      } finally {
+        analyzeBlogBtn.disabled = false;
+        analyzeBlogBtn.innerHTML = originalText;
       }
-      clearEditor();
-      window.toggleDrawer(false);
-      setDashboardTab("manage");
-    } catch (err) {
-      console.error("Firestore submit error:", err);
-      alert("Error: Failed to submit blog post. " + err.message);
-    } finally {
-      submitBlogBtn.disabled = false;
-      submitBlogBtn.innerHTML = originalText;
+    });
+  }
+
+  function applyClassicAutoFix(type) {
+    const contentTextarea = document.getElementById("blog-content");
+    if (!contentTextarea) return;
+
+    let contentVal = window.tiptapEditor ? window.tiptapEditor.getHTML() : contentTextarea.value;
+    let titleVal = blogTitleInput.value;
+
+    switch (type) {
+      case "Add a conclusion":
+        contentVal += "\n\n## Conclusion\n\nIn conclusion, we have outlined the core steps to build and audit high-quality systems. Applying these lessons will improve formatting, maintain index parameters, and boost SEO outcomes. Summarize your final lessons here.";
+        break;
+      case "Add another H2 heading":
+        contentVal += "\n\n## Deeper Strategy Breakdown\n\nProvide granular sub-details on setup components, configurations, and implementation options in this section.";
+        break;
+      case "Add a comparison table":
+        contentVal += "\n\n### Feature Comparison Grid\n\n| Option / Service | Quality Rating | Maintenance Speed | Cost |\n| :--- | :--- | :--- | :--- |\n| Vanilla JS Engine | Excellent (100%) | Sub-10ms | Free (0 USD) |\n| Cloud API Proxy | Moderate | 250ms+ | Paid Usage |\n| Static Templates | Standard | Immediate | Free |";
+        break;
+      case "Add FAQs":
+        contentVal += "\n\n## Frequently Asked Questions (FAQ)\n\n### Q: What is the main benefit of this engine?\n\nA: It evaluates readability, spam clicks, structure logic, and duplicate posts locally under 300ms without sending content to external servers.\n\n### Q: Can I run this offline?\n\nA: Yes, the scripts work locally with standard Javascript engines.";
+        break;
+      case "Split long paragraphs":
+        const paragraphs = contentVal.split(/\n+/);
+        const splitParas = paragraphs.map(p => {
+          const words = p.split(/\s+/);
+          if (words.length > 100) {
+            const sentences = p.split(/([.!?]+(?:\s|$))/);
+            let reconstructed = "";
+            let sentenceCount = 0;
+            for (let i = 0; i < sentences.length; i += 2) {
+              const text = sentences[i] || "";
+              const punctuation = sentences[i+1] || "";
+              reconstructed += text + punctuation;
+              sentenceCount++;
+              if (sentenceCount === 3 && i < sentences.length - 2) {
+                reconstructed += "\n\n";
+                sentenceCount = 0;
+              }
+            }
+            return reconstructed;
+          }
+          return p;
+        });
+        contentVal = splitParas.join("\n\n");
+        break;
+      case "Add internal links":
+        contentVal += "\n\nFor more expert help scaling digital funnels, visit the [JABZEN SEO Services page](https://jabzen.com/search-marketing) or learn about our full identity packages.";
+        break;
+      case "Improve title clarity":
+        if (titleVal.length < 25) {
+          titleVal = `${titleVal} | Step-by-Step Practical Tutorial`;
+        }
+        break;
+      default:
+        break;
     }
-  });
+
+    contentTextarea.value = contentVal;
+    if (window.tiptapEditor) {
+      window.tiptapEditor.commands.setContent(contentVal);
+    }
+    blogTitleInput.value = titleVal;
+
+    // Trigger analysis again after updating fields
+    if (analyzeBlogBtn) {
+      setTimeout(() => {
+        analyzeBlogBtn.click();
+      }, 100);
+    }
+  }
+
+  function renderAnalysisReport(report) {
+    if (!analysisReportContainer) return;
+    analysisReportContainer.style.display = "block";
+
+    const {
+      overallScore,
+      status,
+      moduleScores,
+      strengths,
+      weaknesses,
+      priorityFixes,
+      autoFixSuggestions,
+      estimatedImprovements,
+      decision,
+      analysisTime,
+      detectedCategory,
+      rankingPotential,
+      rankingPotentialReason
+    } = report;
+
+    let statusLabel = "";
+    let statusClass = "";
+    if (status === "publish_immediate") {
+      statusLabel = "Publish Immediate";
+      statusClass = "color: #10b981; border: 1px solid rgba(16, 185, 129, 0.2); background: rgba(16, 185, 129, 0.05);";
+    } else if (status === "publish_with_suggestions") {
+      statusLabel = "Publish with Suggestions";
+      statusClass = "color: #eab308; border: 1px solid rgba(234, 179, 8, 0.2); background: rgba(234, 179, 8, 0.05);";
+    } else if (status === "save_as_draft") {
+      statusLabel = "Save as Draft (Private)";
+      statusClass = "color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.2); background: rgba(245, 158, 11, 0.05);";
+    } else {
+      statusLabel = "Blocked / Do Not Publish";
+      statusClass = "color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.2); background: rgba(239, 68, 68, 0.05);";
+    }
+
+    const getBarColor = (val) => {
+      if (val < 60) return "#ef4444";
+      if (val < 80) return "#eab308";
+      return "#10b981";
+    };
+
+    const metricsHtml = Object.entries(moduleScores).map(([key, val]) => `
+      <div style="margin-bottom: 0.8rem;">
+        <div style="display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 0.25rem;">
+          <span style="text-transform: capitalize;">${key.replace(/([A-Z])/g, " $1")}</span>
+          <span style="color: ${getBarColor(val)}; font-weight: 800;">${val}/100</span>
+        </div>
+        <div style="width: 100%; height: 6px; background: var(--border-color); border-radius: 4px; overflow: hidden;">
+          <div style="width: ${val}%; height: 100%; background: ${getBarColor(val)}; border-radius: 4px; transition: width 0.4s ease;"></div>
+        </div>
+      </div>
+    `).join("");
+
+    const strengthsHtml = strengths.map(s => `
+      <li style="font-size: 0.8rem; margin-bottom: 0.4rem; display: flex; align-items: start; gap: 6px; color: var(--text-secondary);">
+        <span style="display: inline-block; width: 6px; height: 6px; background: #10b981; border-radius: 50%; margin-top: 5px; flex-shrink: 0;"></span>
+        ${s}
+      </li>
+    `).join("");
+
+    const weaknessesHtml = weaknesses.map(w => `
+      <li style="font-size: 0.8rem; margin-bottom: 0.4rem; display: flex; align-items: start; gap: 6px; color: var(--text-secondary);">
+        <span style="display: inline-block; width: 6px; height: 6px; background: #eab308; border-radius: 50%; margin-top: 5px; flex-shrink: 0;"></span>
+        ${w}
+      </li>
+    `).join("");
+
+    const fixesHtml = priorityFixes.length === 0 
+      ? `<div style="text-align: center; font-size: 0.8rem; color: #10b981; padding: 0.5rem; background: rgba(16, 185, 129, 0.05); border-radius: 8px;">🎉 Perfect! No priority corrections required.</div>`
+      : priorityFixes.map(f => `
+        <div style="padding: 0.8rem; background: var(--soft); border: 1px solid var(--border-color); border-radius: 8px; margin-bottom: 0.6rem;">
+          <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 0.4rem;">
+            <strong style="font-size: 0.8rem; color: #ef4444;">❌ Problem: ${f.problem}</strong>
+            <span style="font-size: 0.7rem; color: #10b981; background: rgba(16, 185, 129, 0.1); padding: 2px 6px; border-radius: 4px; font-weight: 700;">Est. Gain: ${f.expectedImprovement}</span>
+          </div>
+          <div style="padding-left: 8px; border-left: 2px solid var(--border-color); font-size: 0.75rem; color: var(--text-secondary); margin-top: 4px; line-height: 1.4;">
+            <div style="margin-bottom: 2px;"><strong>Evidence: </strong>${f.evidence || 'N/A'}</div>
+            <div style="margin-bottom: 2px;"><strong>Why it matters: </strong>${f.reason}</div>
+            <div style="color: var(--text-primary);"><strong>How to improve: </strong>${f.fix}</div>
+          </div>
+        </div>
+      `).join("");
+
+    const autofixesHtml = autoFixSuggestions.length === 0
+      ? ""
+      : `
+        <div style="margin-top: 1rem; border-top: 1px solid var(--border-color); padding-top: 1rem;">
+          <h4 style="font-size: 0.85rem; font-weight: 800; color: var(--text-primary); margin-bottom: 0.5rem; display: flex; align-items: center; gap: 4px;">
+            <i class="fa-solid fa-wand-magic-sparkles" style="color: #10b981;"></i> Auto-Fix Suggestions
+          </h4>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+            ${autoFixSuggestions.map(s => `
+              <button type="button" class="autofix-btn" data-type="${s}" style="padding: 4px 10px; background: var(--soft); border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.72rem; color: var(--text-secondary); cursor: pointer; transition: all 0.2s;">+ ${s}</button>
+            `).join("")}
+          </div>
+        </div>
+      `;
+
+    analysisReportContainer.innerHTML = `
+      <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.2rem; box-shadow: var(--shadow-soft);">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 0.6rem; margin-bottom: 1rem;">
+          <div>
+            <h3 style="font-size: 0.95rem; font-weight: 800; color: var(--text-primary); margin: 0;"><i class="fa-solid fa-shield-halved" style="color: #10b981; margin-right: 4px;"></i> Content Quality Engine</h3>
+            <span style="font-size: 0.65rem; color: var(--text-secondary);">Processed in ${analysisTime}ms</span>
+          </div>
+          <div style="display: flex; gap: 6px; align-items: center;">
+            <span style="font-size: 0.72rem; font-weight: 800; padding: 4px 10px; border-radius: 20px; background: rgba(16, 185, 129, 0.1); color: #10b981;">${detectedCategory || 'Other'}</span>
+            <span style="font-size: 0.72rem; font-weight: 800; padding: 4px 10px; border-radius: 20px; ${statusClass}">${statusLabel}</span>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 1.2rem; margin-bottom: 1.2rem; flex-wrap: wrap;">
+          <div style="flex: 1; min-width: 140px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--soft); border-radius: 10px; padding: 1rem; border: 1px solid var(--border-color);">
+            <div style="font-size: 2.2rem; font-weight: 900; color: ${getBarColor(overallScore)}; line-height: 1;">${overallScore}</div>
+            <span style="font-size: 0.65rem; text-transform: uppercase; font-weight: 800; color: var(--text-secondary); margin-top: 4px;">Overall Score</span>
+            
+            <div style="margin-top: 10px; border-top: 1px solid var(--border-color); padding-top: 8px; width: 100%; text-align: center;">
+              <span style="font-size: 0.62rem; font-weight: 800; color: var(--text-secondary); text-transform: uppercase;">Rank Potential</span>
+              <div style="font-size: 0.85rem; font-weight: 900; color: ${rankingPotential === 'High' ? '#10b981' : rankingPotential === 'Medium' ? '#eab308' : '#ef4444'};">${rankingPotential || 'Low'}</div>
+            </div>
+          </div>
+          <div style="flex: 2; min-width: 200px;">
+            ${metricsHtml}
+          </div>
+        </div>
+
+        <!-- Ranking Potential Explanation -->
+        <div style="background: var(--soft); border-radius: 8px; padding: 0.8rem; margin-bottom: 1rem; border: 1px solid var(--border-color); font-size: 0.75rem; color: var(--text-secondary);">
+          <strong>Google Ranking Potential Explanation:</strong>
+          <div style="margin-top: 4px; line-height: 1.4; color: var(--text-primary);">${rankingPotentialReason || 'Analysis incomplete.'}</div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+          <div style="background: rgba(16, 185, 129, 0.02); border: 1px solid rgba(16, 185, 129, 0.1); border-radius: 8px; padding: 0.8rem;">
+            <h4 style="font-size: 0.8rem; font-weight: 800; color: var(--text-primary); margin-bottom: 0.4rem; margin-top: 0;"><i class="fa-regular fa-circle-check" style="color: #10b981;"></i> Strengths</h4>
+            <ul style="list-style: none; padding: 0; margin: 0;">${strengthsHtml || '<li style="font-size: 0.75rem; color: var(--text-secondary);">No parameters logged.</li>'}</ul>
+          </div>
+          <div style="background: rgba(234, 179, 8, 0.02); border: 1px solid rgba(234, 179, 8, 0.1); border-radius: 8px; padding: 0.8rem;">
+            <h4 style="font-size: 0.8rem; font-weight: 800; color: var(--text-primary); margin-bottom: 0.4rem; margin-top: 0;"><i class="fa-solid fa-triangle-exclamation" style="color: #eab308;"></i> Warnings</h4>
+            <ul style="list-style: none; padding: 0; margin: 0;">${weaknessesHtml || '<li style="font-size: 0.75rem; color: var(--text-secondary);">No warnings logged.</li>'}</ul>
+          </div>
+        </div>
+
+        <div style="margin-bottom: 1rem;">
+          <h4 style="font-size: 0.85rem; font-weight: 800; color: var(--text-primary); margin-bottom: 0.5rem; margin-top: 0;"><i class="fa-solid fa-circle-exclamation" style="color: #ef4444;"></i> Priority Fixes</h4>
+          ${fixesHtml}
+        </div>
+
+        ${autofixesHtml}
+      </div>
+    `;
+
+    // Wire Auto Fix Buttons
+    const autofixBtns = analysisReportContainer.querySelectorAll(".autofix-btn");
+    autofixBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        const type = btn.getAttribute("data-type");
+        applyClassicAutoFix(type);
+      });
+    });
+  }
+
+  // 7. Write/Update Submit Handler
+  if (writeBlogForm) {
+    writeBlogForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!db) {
+        alert("Database connection is inactive. Configure Firebase API keys.");
+        return;
+      }
+      if (!currentUser) {
+        alert("Please log in to publish a post.");
+        return;
+      }
+
+      if (!isContentAnalyzed || !lastAnalysisResult) {
+        alert("Please click 'Analyze Content' first to evaluate quality guidelines before publishing.");
+        return;
+      }
+
+      const { status, overallScore, priorityFixes } = lastAnalysisResult;
+      if (status === "blocked") {
+        const reasonsHtml = (priorityFixes || []).map(f => `
+          <div style="text-align: left; margin-bottom: 0.8rem; border-left: 3px solid #ef4444; padding-left: 10px;">
+            <strong style="color: #ef4444; font-size: 0.82rem; display: block; margin-bottom: 2px;">❌ Problem: ${f.problem}</strong>
+            <div style="font-size: 0.76rem; color: var(--text-secondary); margin-bottom: 2px;"><strong>Evidence: </strong>${f.evidence || 'N/A'}</div>
+            <div style="font-size: 0.76rem; color: var(--text-secondary); margin-bottom: 2px;"><strong>Why it matters: </strong>${f.reason}</div>
+            <div style="font-size: 0.76rem; color: var(--text-primary);"><strong>How to improve: </strong>${f.fix}</div>
+          </div>
+        `).join("");
+        
+        showPublishStatusModal(
+          "blocked", 
+          "❌ Publishing Blocked", 
+          `Your article did not meet the publication quality thresholds. Please resolve these issues in the editor:<br><br>${reasonsHtml || 'Generic content checks failed.'}`
+        );
+        return;
+      }
+
+      if (status === "save_as_draft") {
+        alert("Quality score (" + overallScore + ") is in Draft range. The post will be saved as a Private Draft.");
+        const visibilitySelect = document.getElementById("blog-visibility");
+        if (visibilitySelect) {
+          visibilitySelect.value = "Private";
+        }
+      }
+
+      const editId = editingDocIdInput.value;
+      const isEditing = editId !== "";
+      
+      const originalText = submitBlogBtn.innerHTML;
+      submitBlogBtn.disabled = true;
+      submitBlogBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
+
+      const profile = parseUserProfile(currentUser);
+
+      const blogData = {
+        title: blogTitleInput.value.trim(),
+        category: blogCategorySelect.value,
+        company: blogCompanyInput.value.trim(),
+        visibility: document.getElementById("blog-visibility")?.value || "Public",
+        content: window.tiptapEditor ? window.tiptapEditor.getHTML() : document.getElementById("blog-content").value.trim(),
+        contentJson: window.tiptapEditor ? JSON.stringify(window.tiptapEditor.getJSON()) : null,
+        authorName: profile.name,
+        authorEmail: currentUser.email || "",
+        authorPhoto: currentUser.photoURL || `https://ui-avatars.com/avatar/?d=mp`,
+        authorUid: currentUser.uid,
+        lastModified: firebase.firestore.FieldValue.serverTimestamp()
+      };
+
+      const performPublish = async () => {
+        submitBlogBtn.disabled = true;
+        submitBlogBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
+        try {
+          // Handle Image Upload to Cloudinary (with Base64 fallback)
+          if (selectedImageFile) {
+            try {
+              submitBlogBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading Image to Cloudinary...';
+              
+              const formData = new FormData();
+              formData.append('file', selectedImageFile);
+              formData.append('upload_preset', cloudinaryConfig.uploadPreset);
+              
+              const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudinaryConfig.cloudName}/image/upload`, {
+                method: 'POST',
+                body: formData
+              });
+              
+              if (!response.ok) {
+                throw new Error(`Cloudinary upload failed: ${response.statusText}`);
+              }
+              
+              const data = await response.json();
+              blogData.image = data.secure_url;
+            } catch (cloudinaryErr) {
+              console.warn("Cloudinary upload failed, falling back to Base64 image:", cloudinaryErr);
+              blogData.image = base64ImageString;
+            }
+          } else if (base64ImageString) {
+            blogData.image = base64ImageString;
+          }
+
+          submitBlogBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving Post...';
+
+          let blogId = "";
+          if (isEditing) {
+            await db.collection("blogs").doc(editId).update(blogData);
+            blogId = editId;
+          } else {
+            blogData.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+            blogData.likes = 0;
+            blogData.commentsCount = 0;
+            blogData.sharesCount = 0;
+            const docRef = await db.collection("blogs").add(blogData);
+            blogId = docRef.id;
+          }
+
+          // Save Shingles Hashes to blog_fingerprints database
+          if (blogId && lastAnalysisResult && lastAnalysisResult.duplicateDetection && lastAnalysisResult.duplicateDetection.currentShingles) {
+            try {
+              await db.collection("blog_fingerprints").doc(blogId).set({
+                hashes: lastAnalysisResult.duplicateDetection.currentShingles,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+              });
+            } catch (errFingerprint) {
+              console.warn("Could not save shingles fingerprint:", errFingerprint);
+            }
+          }
+
+          clearEditor();
+          window.toggleDrawer(false);
+          setDashboardTab("manage");
+          
+           // Show success status modal
+          showPublishStatusModal("success", "✅ Article Published Successfully", "Your article has been published successfully.", { articleId: blogId });
+
+          // Trigger local development rebuild if on localhost
+          if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
+            fetch("/api/rebuild")
+              .then(res => res.json())
+              .then(data => console.log("Static rebuild status:", data))
+              .catch(err => console.error("Static rebuild failed:", err));
+          }
+        } catch (err) {
+          console.error("Firestore submit error:", err);
+          showPublishStatusModal(
+            "error", 
+            "❌ Publishing Failed", 
+            `An error occurred while saving your post:<br><br><code style="color:#ef4444; word-break:break-all;">${err.message}</code>`, 
+            { retryAction: performPublish }
+          );
+        } finally {
+          submitBlogBtn.disabled = false;
+          submitBlogBtn.innerHTML = originalText;
+        }
+      };
+
+      await performPublish();
+    });
+  }
 
   // 8. Load Manage Table List
   const loadUserBlogsList = () => {
@@ -2405,47 +2890,170 @@ document.addEventListener("DOMContentLoaded", () => {
       });
   };
 
+  function showPublishStatusModal(type, titleText, bodyText, options = {}) {
+    const existing = document.getElementById("publish-status-modal-backdrop");
+    if (existing) existing.remove();
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "publish-status-modal-backdrop";
+    backdrop.style.cssText = "position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.75); backdrop-filter: blur(8px); z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 1rem; box-sizing: border-box;";
+
+    const card = document.createElement("div");
+    card.style.cssText = "background: var(--bg-secondary); border: 1px solid var(--border-color); width: 420px; max-width: 100%; border-radius: 16px; box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4); padding: 1.5rem; text-align: center; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;";
+
+    const iconWrap = document.createElement("div");
+    iconWrap.style.cssText = "width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem auto; font-size: 1.8rem;";
+
+    if (type === "success") {
+      iconWrap.style.background = "rgba(16, 185, 129, 0.1)";
+      iconWrap.style.color = "#10b981";
+      iconWrap.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
+    } else if (type === "blocked") {
+      iconWrap.style.background = "rgba(239, 68, 68, 0.1)";
+      iconWrap.style.color = "#ef4444";
+      iconWrap.innerHTML = '<i class="fa-solid fa-circle-xmark"></i>';
+    } else {
+      iconWrap.style.background = "rgba(245, 158, 11, 0.1)";
+      iconWrap.style.color = "#f59e0b";
+      iconWrap.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+    }
+
+    const titleEl = document.createElement("h3");
+    titleEl.textContent = titleText;
+    titleEl.style.cssText = "font-family: var(--font-heading); font-size: 1.25rem; color: var(--text-primary); margin: 0 0 0.5rem 0; font-weight: 800;";
+
+    const bodyEl = document.createElement("div");
+    bodyEl.innerHTML = bodyText;
+    bodyEl.style.cssText = "font-size: 0.88rem; color: var(--text-secondary); line-height: 1.5; margin-bottom: 1.5rem; width: 100%; text-align: center;";
+
+    const btnContainer = document.createElement("div");
+    btnContainer.style.cssText = "display: flex; gap: 0.75rem; justify-content: center; width: 100%;";
+
+    if (type === "success") {
+      const viewBtn = document.createElement("button");
+      viewBtn.className = "btn btn-primary";
+      viewBtn.textContent = "View Article";
+      viewBtn.style.padding = "0.55rem 1.5rem";
+      viewBtn.style.borderRadius = "30px";
+      viewBtn.style.fontSize = "0.82rem";
+      viewBtn.style.fontWeight = "700";
+      viewBtn.onclick = () => {
+        backdrop.remove();
+        if (options.articleId) {
+          window.location.href = `read-blog.html?id=${options.articleId}`;
+        }
+      };
+
+      const closeBtn = document.createElement("button");
+      closeBtn.className = "btn btn-outline";
+      closeBtn.textContent = "Close";
+      closeBtn.style.padding = "0.55rem 1.5rem";
+      closeBtn.style.borderRadius = "30px";
+      closeBtn.style.fontSize = "0.82rem";
+      closeBtn.style.fontWeight = "700";
+      closeBtn.onclick = () => {
+        backdrop.remove();
+      };
+
+      btnContainer.appendChild(viewBtn);
+      btnContainer.appendChild(closeBtn);
+    } else if (type === "blocked") {
+      const editBtn = document.createElement("button");
+      editBtn.className = "btn btn-primary";
+      editBtn.textContent = "Edit Article";
+      editBtn.style.padding = "0.55rem 1.5rem";
+      editBtn.style.borderRadius = "30px";
+      editBtn.style.fontSize = "0.82rem";
+      editBtn.style.fontWeight = "700";
+      editBtn.onclick = () => {
+        backdrop.remove();
+        window.toggleDrawer(true);
+      };
+
+      const closeBtn = document.createElement("button");
+      closeBtn.className = "btn btn-outline";
+      closeBtn.textContent = "Close";
+      closeBtn.style.padding = "0.55rem 1.5rem";
+      closeBtn.style.borderRadius = "30px";
+      closeBtn.style.fontSize = "0.82rem";
+      closeBtn.style.fontWeight = "700";
+      closeBtn.onclick = () => {
+        backdrop.remove();
+      };
+
+      btnContainer.appendChild(editBtn);
+      btnContainer.appendChild(closeBtn);
+    } else {
+      const retryBtn = document.createElement("button");
+      retryBtn.className = "btn btn-primary";
+      retryBtn.textContent = "Retry";
+      retryBtn.style.padding = "0.55rem 1.5rem";
+      retryBtn.style.borderRadius = "30px";
+      retryBtn.style.fontSize = "0.82rem";
+      retryBtn.style.fontWeight = "700";
+      retryBtn.onclick = () => {
+        backdrop.remove();
+        if (options.retryAction) {
+          options.retryAction();
+        }
+      };
+
+      const closeBtn = document.createElement("button");
+      closeBtn.className = "btn btn-outline";
+      closeBtn.textContent = "Close";
+      closeBtn.style.padding = "0.55rem 1.5rem";
+      closeBtn.style.borderRadius = "30px";
+      closeBtn.style.fontSize = "0.82rem";
+      closeBtn.style.fontWeight = "700";
+      closeBtn.onclick = () => {
+        backdrop.remove();
+      };
+
+      btnContainer.appendChild(retryBtn);
+      btnContainer.appendChild(closeBtn);
+    }
+
+    card.appendChild(iconWrap);
+    card.appendChild(titleEl);
+    card.appendChild(bodyEl);
+    card.appendChild(btnContainer);
+    backdrop.appendChild(card);
+    document.body.appendChild(backdrop);
+  }
+
+  window.togglePostOptionsDropdown = (blogId, e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const menu = document.getElementById(`post-options-dropdown-${blogId}`);
+    if (menu) {
+      const isVisible = menu.style.display === "block";
+      document.querySelectorAll(".post-options-dropdown-menu").forEach(m => m.style.display = "none");
+      menu.style.display = isVisible ? "none" : "block";
+    }
+  };
+
+  window.togglePostOptionsDropdownBottom = (blogId, e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const menu = document.getElementById(`post-options-dropdown-bottom-${blogId}`);
+    if (menu) {
+      const isVisible = menu.style.display === "block";
+      document.querySelectorAll(".post-options-dropdown-menu").forEach(m => m.style.display = "none");
+      menu.style.display = isVisible ? "none" : "block";
+    }
+  };
+
+  document.addEventListener("click", () => {
+    document.querySelectorAll(".post-options-dropdown-menu").forEach(m => m.style.display = "none");
+  });
+
   // 9. Global CRUD functions mapped to window object
   window.editBlog = (id) => {
-    if (!db) return;
-    db.collection("blogs").doc(id).get()
-      .then((doc) => {
-        if (!doc.exists) return;
-        const data = doc.data();
-        
-        // Populate inputs
-        editingDocIdInput.value = doc.id;
-        blogTitleInput.value = data.title || "";
-        blogCategorySelect.value = data.category || "SEO";
-        blogCompanyInput.value = data.company || "";
-        document.getElementById("blog-content").value = data.content || "";
-        const visibilityEl = document.getElementById("blog-visibility");
-        if (visibilityEl) {
-          visibilityEl.value = data.visibility || "Public";
-        }
-        
-        // Show image preview
-        if (data.image) {
-          imagePreview.src = data.image;
-          imagePreviewWrap.style.display = "block";
-          blogImageInput.required = false; // Don't require file upload again
-        } else {
-          imagePreviewWrap.style.display = "none";
-          blogImageInput.required = false;
-        }
-
-        formHeading.textContent = "Edit Blog Post";
-        submitBlogBtn.innerHTML = '<i class="fa-solid fa-circle-check"></i> Save Changes';
-        
-        // Switch tab
-        setDashboardTab("write");
-        
-        // Open drawer
-        window.toggleDrawer(true);
-      })
-      .catch((err) => {
-        console.error("Error retrieving document for editing:", err);
-      });
+    if (typeof window.toggleDrawer === "function") {
+      window.toggleDrawer(true, "write", id);
+    } else {
+      window.location.href = `/blog/edit/${id}`;
+    }
   };
 
   window.deleteBlog = (id) => {
@@ -2456,6 +3064,14 @@ document.addEventListener("DOMContentLoaded", () => {
           alert("Blog post deleted successfully.");
           loadUserBlogsList();
           window.toggleDrawer(false);
+
+          // Trigger local development rebuild if on localhost
+          if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
+            fetch("/api/rebuild")
+              .then(res => res.json())
+              .then(data => console.log("Static rebuild status:", data))
+              .catch(err => console.error("Static rebuild failed:", err));
+          }
         })
         .catch((err) => {
           console.error("Error deleting document:", err);
@@ -2474,6 +3090,19 @@ document.addEventListener("DOMContentLoaded", () => {
   window.selectCategory = (categoryName) => {
     currentCategoryFilter = categoryName;
     renderSidebarCategories();
+    
+    // Sync center category filter chips
+    const filterChipsWrap = document.getElementById("category-filter-chips");
+    if (filterChipsWrap) {
+      filterChipsWrap.querySelectorAll(".filter-chip").forEach(c => {
+        if (c.getAttribute("data-category-filter") === categoryName) {
+          c.classList.add("active");
+        } else {
+          c.classList.remove("active");
+        }
+      });
+    }
+    
     filterAndRenderBlogs();
   };
 
@@ -2535,8 +3164,50 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
     });
+
+    const titleEl = document.getElementById("feed-title-display");
+    if (titleEl) {
+      const titles = {
+        home: "Home Feed",
+        trending: "Trending Feed",
+        myposts: "My Published Posts",
+        saved: "Saved Articles",
+        following: "Following"
+      };
+      titleEl.textContent = titles[tabName] || "Feed";
+    }
     
     filterAndRenderBlogs();
+  };
+
+  window.showToast = (message, type = "success", duration = 3000) => {
+    let container = document.getElementById("toast-container");
+    if (!container) {
+      container = document.createElement("div");
+      container.id = "toast-container";
+      document.body.appendChild(container);
+    }
+    const toast = document.createElement("div");
+    toast.className = "toast-notification";
+    
+    const icon = type === "success" ? 
+      `<i class="fa-solid fa-circle-check" style="color: var(--brand-primary); margin-right: 10px; font-size: 1rem;"></i>` :
+      `<i class="fa-solid fa-circle-info" style="color: #ffb703; margin-right: 10px; font-size: 1rem;"></i>`;
+      
+    toast.innerHTML = `${icon}<span>${message}</span>`;
+    container.appendChild(toast);
+    
+    setTimeout(() => {
+      toast.classList.add("show");
+    }, 10);
+    
+    setTimeout(() => {
+      toast.classList.remove("show");
+      toast.classList.add("hide");
+      setTimeout(() => {
+        toast.remove();
+      }, 300);
+    }, duration);
   };
 
   window.toggleSavePost = (id, event) => {
@@ -2545,7 +3216,7 @@ document.addEventListener("DOMContentLoaded", () => {
       event.stopPropagation();
     }
     if (!currentUser) {
-      alert("Please sign in to save articles.");
+      window.showToast("Please sign in to save articles.", "info");
       window.toggleDrawer(true);
       return;
     }
@@ -2560,10 +3231,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (idx === -1) {
       savedList.push(id);
       isSavedNow = true;
-      alert("Article saved to your reading list!");
+      window.showToast("Article saved to your reading list!");
     } else {
       savedList.splice(idx, 1);
-      alert("Article removed from your reading list.");
+      window.showToast("Article removed from your reading list.");
     }
     localStorage.setItem("jabzen_saved_posts", JSON.stringify(savedList));
     
@@ -2577,6 +3248,9 @@ document.addEventListener("DOMContentLoaded", () => {
         if (icon) icon.className = "fa-regular fa-bookmark";
       }
     });
+
+    // Set lock flag to prevent snapshot listener from redrawing the DOM list
+    window.isUpdatingPostData = true;
 
     const saveDelta = isSavedNow ? 1 : -1;
     try {
@@ -2593,6 +3267,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
       }
     } catch(err) {
+      window.isUpdatingPostData = false;
       console.error("Failed to update savesCount:", err);
     }
     
@@ -2606,11 +3281,16 @@ document.addEventListener("DOMContentLoaded", () => {
       event.preventDefault();
       event.stopPropagation();
     }
-    const shareUrl = `${window.location.origin}/read-blog.html?id=${id}`;
+    const blog = (typeof blogsCache !== "undefined" && blogsCache || []).find(b => b.id === id);
+    const slug = (blog && blog.slug) ? blog.slug : id;
+    const shareUrl = `${window.location.origin}/blog/${slug}`;
     navigator.clipboard.writeText(shareUrl)
       .then(() => {
-        alert("Link copied to clipboard! Share it with your friends.");
+        window.showToast("Link copied to clipboard! Share it with your friends.");
         
+        // Set lock flag to prevent snapshot listener from redrawing the DOM list
+        window.isUpdatingPostData = true;
+
         try {
           if (isMockFirebase) {
             const blogs = JSON.parse(localStorage.getItem("jabzen_mock_blogs") || "[]");
@@ -2629,12 +3309,13 @@ document.addEventListener("DOMContentLoaded", () => {
             el.textContent = `${currentCount + 1} Shares`;
           });
         } catch(err) {
+          window.isUpdatingPostData = false;
           console.error("Failed to update sharesCount:", err);
         }
       })
       .catch((err) => {
         console.error("Failed to copy link: ", err);
-        alert(`Share link: ${shareUrl}`);
+        window.showToast(`Share link: ${shareUrl}`, "info");
       });
   };
 
@@ -2822,7 +3503,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let activeUsersList = [];
   let usersUnsubscribe = null;
 
-  const setupActiveCommunitySync = () => {
+  window.setupActiveCommunitySync = () => {
     const statusEl = document.querySelector(".active-community-status");
     const avatarsEl = document.querySelector(".active-community-avatars");
     if (!statusEl || !avatarsEl) return;
@@ -3103,6 +3784,11 @@ document.addEventListener("DOMContentLoaded", () => {
     return createdMs > sevenDaysAgo;
   };
 
+  const stripHtmlTags = (htmlString) => {
+    if (!htmlString) return "";
+    return htmlString.replace(/<\/?[^>]+(>|$)/g, " ").replace(/\s+/g, " ").trim();
+  };
+
   const filterAndRenderBlogs = () => {
     console.log("DEBUG: filterAndRenderBlogs called. blogsCache size:", blogsCache.length, "container:", !!dynamicBlogsContainer);
     if (!dynamicBlogsContainer) {
@@ -3213,7 +3899,13 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (filtered.length === 0) {
-      dynamicBlogsContainer.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding: 3rem; color: var(--text-secondary);">No pieces found in this view.</div>';
+      dynamicBlogsContainer.innerHTML = `
+        <div style="grid-column: 1/-1; text-align: center; padding: 5rem 2rem; background: var(--bg-secondary); border: 1px dashed var(--border-color); border-radius: var(--radius-premium); color: var(--text-secondary); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; box-sizing: border-box; width: 100%;">
+          <i class="fa-solid fa-folder-open" style="font-size: 2.5rem; color: var(--brand-primary); opacity: 0.5;"></i>
+          <h3 style="font-family: var(--font-heading); font-size: 1.5rem; font-weight: 600; color: var(--text-primary); margin: 0;">No articles found</h3>
+          <p style="font-size: 0.9rem; max-width: 320px; margin: 0 auto; line-height: 1.5;">We couldn't find any pieces in this view. Try adjusting your search query or selecting a different category.</p>
+        </div>
+      `;
       return;
     }
 
@@ -3233,9 +3925,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const isOwner = currentUser && blog.authorUid === currentUser.uid;
       const ownerActionsHtml = isOwner ? `
-        <div style="position: absolute; top: 15px; right: 45px; display: flex; gap: 6px; z-index: 5;">
-          <button class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; min-height: unset; border-radius: 30px; background: rgba(18, 18, 18, 0.85); backdrop-filter: blur(4px); font-weight: 700; border-color: var(--line);" onclick="window.editBlog('${blog.id}'); return false;"><i class="fa-solid fa-pencil" style="font-size: 0.7rem;"></i></button>
-          <button class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; min-height: unset; border-radius: 30px; background: rgba(18, 18, 18, 0.85); backdrop-filter: blur(4px); font-weight: 700; border-color: rgba(255, 77, 77, 0.3); color: #ff4d4d;" onclick="window.deleteBlog('${blog.id}'); return false;"><i class="fa-solid fa-trash" style="font-size: 0.7rem;"></i></button>
+        <div style="position: absolute; top: 15px; right: 15px; z-index: 10;">
+          <button class="post-menu-trigger-btn" onclick="window.togglePostOptionsDropdown('${blog.id}', event)" aria-label="Post Options" style="background: rgba(18, 18, 18, 0.8); border: 1px solid var(--border-color); width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; cursor: pointer; transition: all 0.2s;">
+            <i class="fa-solid fa-ellipsis"></i>
+          </button>
+          <div id="post-options-dropdown-${blog.id}" class="post-options-dropdown-menu" style="display: none; position: absolute; top: 38px; right: 0; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: var(--shadow-soft); padding: 0.5rem; min-width: 120px; z-index: 10;">
+            <button onclick="window.editBlog('${blog.id}'); window.togglePostOptionsDropdown('${blog.id}', event); return false;" style="width: 100%; display: flex; align-items: center; gap: 8px; background: none; border: none; padding: 0.5rem 0.8rem; font-size: 0.8rem; color: var(--text-primary); cursor: pointer; text-align: left; border-radius: 4px; transition: background 0.15s;" onmouseover="this.style.background='var(--soft)'" onmouseout="this.style.background='none'">
+              <i class="fa-solid fa-pencil" style="font-size: 0.75rem;"></i> Edit
+            </button>
+            <button onclick="window.deleteBlog('${blog.id}'); window.togglePostOptionsDropdown('${blog.id}', event); return false;" style="width: 100%; display: flex; align-items: center; gap: 8px; background: none; border: none; padding: 0.5rem 0.8rem; font-size: 0.8rem; color: #ff4d4d; cursor: pointer; text-align: left; border-radius: 4px; transition: background 0.15s;" onmouseover="this.style.background='rgba(255, 77, 77, 0.08)'" onmouseout="this.style.background='none'">
+              <i class="fa-solid fa-trash" style="font-size: 0.75rem;"></i> Delete
+            </button>
+          </div>
         </div>
       ` : "";
 
@@ -3283,10 +3984,10 @@ document.addEventListener("DOMContentLoaded", () => {
           
           <div style="flex-grow: 1; display: flex; flex-direction: column; justify-content: center; text-align: center; margin-bottom: 1.5rem; z-index: 1;">
             <h3 style="margin: 0 0 1rem 0; font-size: 1.4rem; font-family: var(--font-heading); font-style: italic; font-weight: 600; line-height: 1.3;">
-              <a href="read-blog.html?id=${blog.id}" style="color: var(--text-primary); transition: color 0.18s ease;">${blog.title}</a>
+              <a href="/blog/${blog.slug || blog.id}" style="color: var(--text-primary); transition: color 0.18s ease;">${blog.title}</a>
             </h3>
             <div style="font-family: var(--font-heading); font-size: 1.15rem; font-style: italic; color: var(--text-primary); line-height: 1.8; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; padding: 0 1rem;">
-              ${blog.content}
+              ${stripHtmlTags(blog.content)}
             </div>
           </div>
 
@@ -3294,23 +3995,30 @@ document.addEventListener("DOMContentLoaded", () => {
             <span style="font-size: 0.85rem; color: var(--text-secondary); font-style: italic;">&mdash; <strong style="color: var(--text-primary); font-family: var(--font-body); font-style: normal; cursor: pointer;" onclick="window.showUserProfileModal('${blog.authorUid}')">${blog.authorName}</strong></span>
             
             <div style="display: flex; gap: 0.5rem; align-items: center;">
-              <a href="read-blog.html?id=${blog.id}" class="btn btn-outline" style="font-size: 0.75rem; padding: 0.35rem 1rem; min-height: unset; border-radius: 30px; display: inline-flex; align-items: center; gap: 4px; border-color: var(--border-color);">Read Piece <i class="fa-solid fa-arrow-right" style="font-size: 0.7rem;"></i></a>
+              <a href="/blog/${blog.slug || blog.id}" class="btn btn-outline" style="font-size: 0.75rem; padding: 0.35rem 1rem; min-height: unset; border-radius: 30px; display: inline-flex; align-items: center; gap: 4px; border-color: var(--border-color);">Read Piece <i class="fa-solid fa-arrow-right" style="font-size: 0.7rem;"></i></a>
             </div>
           </div>
         `;
       } else {
-        // LinkedIn-style Social Card Layout
-        card.className = "feed-post-card reveal active is-visible" + (isSuggested ? " recommended-post" : "");
+        // Medium-style / Notion-style Social Card Layout
+        const hasImage = !!blog.image;
+        card.className = "feed-post-card reveal active is-visible" + 
+                         (isSuggested ? " recommended-post" : "") + 
+                         (hasImage ? "" : " no-image");
         
-        const imageHtml = blog.image ? `
-          <div class="post-cover-image-wrap">
-            <img src="${blog.image}" alt="${blog.title}" class="post-cover-image">
+        const imageColHtml = hasImage ? `
+          <div class="post-card-image-col">
+            <img src="${blog.image}" alt="${blog.title}">
           </div>
         ` : '';
 
-        let excerpt = blog.content || "";
-        if (excerpt.length > 200) {
-          excerpt = excerpt.substring(0, 200).trim() + "...";
+        const textOnly = stripHtmlTags(blog.content || "");
+        const wordCount = textOnly.trim() ? textOnly.trim().split(/\s+/).length : 0;
+        const readingTime = Math.max(1, Math.ceil(wordCount / 200));
+
+        let excerpt = textOnly;
+        if (excerpt.length > 180) {
+          excerpt = excerpt.substring(0, 180).trim() + "...";
         }
 
         let savedList = [];
@@ -3325,54 +4033,57 @@ document.addEventListener("DOMContentLoaded", () => {
           `<i class="fa-solid fa-lock" title="Private to Author"></i>` : 
           `<i class="fa-solid fa-earth-americas" title="Public Feed"></i>`;
         
-        const commentsCount = typeof blog.commentsCount === 'number' ? blog.commentsCount : 0;
-        const sharesCount = typeof blog.sharesCount === 'number' ? blog.sharesCount : 0;
         const authorBadgeHtml = (blog.likes && blog.likes >= 5) ? `<span class="author-tag-badge gold">Top Writer</span>` : `<span class="author-tag-badge green">Top Pick</span>`;
 
         card.innerHTML = `
           ${ownerActionsHtml}
-          <div class="post-meta-row">
-            <div class="post-author-block">
-              <img class="post-avatar" src="${blog.authorPhoto || 'https://www.gravatar.com/avatar/?d=mp'}" alt="" style="cursor: pointer;" onclick="window.showUserProfileModal('${blog.authorUid}')">
-              <div class="post-author-details">
-                <div class="post-author-top">
-                  <span class="post-author-name" style="cursor: pointer;" onclick="window.showUserProfileModal('${blog.authorUid}')">${blog.authorName}</span>
-                  ${authorBadgeHtml}
-                </div>
-                <div class="post-author-bottom">
-                  <span>${date}</span>
-                  <span class="meta-separator">&bull;</span>
-                  ${visIcon}
+          <div class="post-card-content">
+            <div class="post-meta-row">
+              <div class="post-author-block">
+                <img class="post-avatar" src="${blog.authorPhoto || 'https://www.gravatar.com/avatar/?d=mp'}" alt="" style="cursor: pointer;" onclick="window.showUserProfileModal('${blog.authorUid}')">
+                <div class="post-author-details">
+                  <div class="post-author-top">
+                    <span class="post-author-name" style="cursor: pointer;" onclick="window.showUserProfileModal('${blog.authorUid}')">${blog.authorName}</span>
+                    ${authorBadgeHtml}
+                  </div>
+                  <div class="post-author-bottom">
+                    <span>${date}</span>
+                    <span class="meta-separator">&bull;</span>
+                    <span>${readingTime} min read</span>
+                    <span class="meta-separator">&bull;</span>
+                    ${visIcon}
+                  </div>
                 </div>
               </div>
             </div>
-            <button class="post-options-btn" aria-label="Post Options"><i class="fa-solid fa-ellipsis"></i></button>
-          </div>
-          
-          <h3 class="post-title">
-            <a href="read-blog.html?id=${blog.id}">${blog.title}</a>
-          </h3>
-          
-          <p class="post-excerpt">${excerpt}</p>
-          
-          ${imageHtml}
-          
-          <div class="post-actions-footer" style="padding-top: 0.75rem; border-top: 1px solid var(--border-color);">
-            <a href="read-blog.html?id=${blog.id}" class="btn btn-outline" style="font-size: 0.8rem; padding: 0.4rem 1.2rem; border-radius: 30px; display: inline-flex; align-items: center; gap: 6px;">
-              Read Article <i class="fa-solid fa-arrow-right" style="font-size: 0.75rem;"></i>
-            </a>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <button class="post-action-btn btn-save ${savedClass}" onclick="window.toggleSavePost('${blog.id}', event)" data-save-id="${blog.id}">
-                <i class="${bookmarkIconClass}"></i> <span>Save</span>
-              </button>
-              <button class="post-action-btn" onclick="window.sharePost('${blog.id}', event)">
-                <i class="fa-regular fa-share-from-square"></i> <span>Share</span>
-              </button>
+            
+            <h3 class="post-title">
+              <a href="/blog/${blog.slug || blog.id}">${blog.title}</a>
+            </h3>
+            
+            <p class="post-excerpt">${excerpt}</p>
+            
+            <div class="post-actions-footer" style="padding-top: 0.75rem; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                ${categoryBadge}
+                ${suggestedBadge}
+                ${trendingBadge}
+                ${privateBadge}
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <button class="post-action-btn btn-save ${savedClass}" onclick="window.toggleSavePost('${blog.id}', event)" data-save-id="${blog.id}">
+                  <i class="${bookmarkIconClass}"></i> <span>Save</span>
+                </button>
+                <button class="post-action-btn" onclick="window.sharePost('${blog.id}', event)">
+                  <i class="fa-regular fa-share-from-square"></i> <span>Share</span>
+                </button>
+              </div>
             </div>
           </div>
+          ${imageColHtml}
           
           <!-- Inline Comments Section -->
-          <div id="comments-section-${blog.id}" class="post-comments-section" style="display: none;">
+          <div id="comments-section-${blog.id}" class="post-comments-section" style="display: none; grid-column: 1/-1;">
             <div class="inline-comment-form">
               <img class="comment-input-avatar" src="${currentUser ? (currentUser.photoURL || 'https://www.gravatar.com/avatar/?d=mp') : 'https://www.gravatar.com/avatar/?d=mp'}" alt="">
               <input type="text" id="comment-input-${blog.id}" placeholder="Write a comment..." class="inline-comment-input" onkeydown="if(event.key === 'Enter') window.postCommentInline('${blog.id}')">
@@ -3430,6 +4141,11 @@ document.addEventListener("DOMContentLoaded", () => {
         const timeB = b.createdAt ? (b.createdAt.seconds || new Date(b.createdAt).getTime() / 1000) : 0;
         return timeB - timeA;
       });
+      if (window.isUpdatingPostData) {
+        window.isUpdatingPostData = false;
+        // Skip DOM redraw to prevent button layout glitch on local click interactions
+        return;
+      }
       filterAndRenderBlogs();
       renderSidebarCategories();
       updateFollowButtonsUI();
@@ -4733,9 +5449,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const logoutNextBtn = document.getElementById("logout-next-btn");
   if (logoutNextBtn) logoutNextBtn.addEventListener("click", handleLogoutNext);
 
-  };
-  window.bindBlogPageEvents();
-  setupActiveCommunitySync();
+  if (typeof window.setupActiveCommunitySync === "function") window.setupActiveCommunitySync();
 
   // Register state changed listener for all pages after everything is initialized
   const handleInitialAuthState = (firebaseUser) => {
@@ -4757,6 +5471,9 @@ document.addEventListener("DOMContentLoaded", () => {
   } else {
     handleInitialAuthState(null);
   }
+
+  };
+  window.bindBlogPageEvents();
 
   // Periodically update lastSeen for online status (runs every 30 seconds if user is logged in)
   setInterval(() => {
@@ -5086,7 +5803,7 @@ window.initCallNowButtons = () => {
       const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
       if (!isMobile) {
         e.preventDefault();
-        const phoneNum = "+91880863659";
+        const phoneNum = "+918840863659";
         
         const showSuccess = () => {
           const origHTML = btn.innerHTML;
@@ -5195,15 +5912,20 @@ window.initializeReadBlogPage = (blogId) => {
     if (authorImgEl) authorImgEl.src = authorPhoto;
 
     if (contentBodyEl) {
-      contentBodyEl.innerHTML = '';
-      const paragraphs = content.split('\n\n');
-      paragraphs.forEach(pText => {
-        if (pText.trim()) {
-          const p = document.createElement('p');
-          p.textContent = pText.trim();
-          contentBodyEl.appendChild(p);
-        }
-      });
+      const trimmed = content.trim();
+      if (trimmed.includes('<p') || trimmed.includes('<h') || trimmed.includes('<div') || trimmed.includes('<ul') || trimmed.includes('<ol') || trimmed.includes('<table')) {
+        contentBodyEl.innerHTML = content;
+      } else {
+        contentBodyEl.innerHTML = '';
+        const paragraphs = content.split('\n\n');
+        paragraphs.forEach(pText => {
+          if (pText.trim()) {
+            const p = document.createElement('p');
+            p.textContent = pText.trim();
+            contentBodyEl.appendChild(p);
+          }
+        });
+      }
     }
 
     if (data.image) {
@@ -5266,7 +5988,16 @@ function navigateToPage(url, push = true) {
   loadingBar.style.opacity = "1";
   loadingBar.style.width = "30%";
 
-  fetch(url)
+  let fetchUrl = url;
+  try {
+    const urlObj = new URL(url, window.location.href);
+    if (urlObj.pathname.includes("/blog/") && !urlObj.pathname.endsWith("blog.html") && !urlObj.pathname.endsWith("blog")) {
+      const id = urlObj.pathname.split("/blog/").pop();
+      fetchUrl = `${urlObj.origin}/read-blog.html?id=${id}`;
+    }
+  } catch(e){}
+
+  fetch(fetchUrl)
     .then(response => {
       if (!response.ok) throw new Error("Navigation request failed");
       loadingBar.style.width = "75%";
@@ -5382,7 +6113,10 @@ window.reinitializeAllPageEvents = () => {
   const blogArticle = document.getElementById("blog-article");
   if (blogArticle) {
     const urlParams = new URLSearchParams(window.location.search);
-    const blogId = urlParams.get("id");
+    let blogId = urlParams.get("id");
+    if (!blogId && window.location.pathname.includes("/blog/")) {
+      blogId = window.location.pathname.split("/blog/").pop();
+    }
     if (blogId && typeof window.initializeReadBlogPage === "function") {
       window.initializeReadBlogPage(blogId);
     }
