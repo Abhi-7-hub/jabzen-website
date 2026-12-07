@@ -294,7 +294,7 @@ export function LivingCore({
     if (now - lastTapRef.current < 300) {
       e.preventDefault();
       lastTapRef.current = 0;
-      handleDoubleActivate();
+      handleDoubleClick();
     } else {
       lastTapRef.current = now;
     }
@@ -304,9 +304,6 @@ export function LivingCore({
     if (e.key === "Enter" && e.shiftKey) {
       e.preventDefault();
       onDoubleActivate();
-    } else if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      onSingleActivate();
     }
   };
 
@@ -318,8 +315,8 @@ export function LivingCore({
       onTouchEnd={handleTouchEnd}
       onKeyDown={handleKeyDown}
       aria-expanded={expanded}
-      aria-label={`JABZEN AI Core (${state}). Single click or press Space to talk. Double click or press Shift plus Enter to open workspace.`}
-      className={`group relative flex items-center justify-center rounded-full cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300/60 focus-visible:ring-offset-4 focus-visible:ring-offset-[#03050b] transition-all duration-700 ${
+      aria-label={`JABZEN AI Core (${state}). Activate to talk, or double click or press Shift plus Enter to open workspace.`}
+      className={`group relative flex items-center justify-center min-w-[240px] min-h-[240px] rounded-full cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#03050b] transition-all duration-700 ${
         expanded ? "scale-150 opacity-0 pointer-events-none" : "scale-100 opacity-100"
       }`}
     >
