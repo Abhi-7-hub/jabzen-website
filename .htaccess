@@ -1,0 +1,12 @@
+Options -Indexes
+DirectoryIndex index.html
+
+RewriteEngine On
+
+# Protect internal source, architecture docs, archive, and config files on shared hosting
+RewriteRule ^(src|docs|portfolio-archive|preview|\.git)/ - [F,L]
+RewriteRule ^(package\.json|tsconfig\.json|next\.config\.ts|tailwind\.config\.ts|postcss\.config\.mjs|\.env.*|\.eslintrc\.json|\.eslintignore|\.gitignore)$ - [F,L]
+
+# Map public assets cleanly when served from repository root on Hostinger
+RewriteCond %{REQUEST_URI} !^/public/
+RewriteRule ^(brand|assets|data)/(.*)$ public/$1/$2 [L]

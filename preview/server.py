@@ -10,12 +10,10 @@ class PreviewHandler(http.server.SimpleHTTPRequestHandler):
     def translate_path(self, path):
         clean = path.split("?")[0].split("#")[0]
         if clean in ("/", "/index.html"):
-            return os.path.join(ROOT_DIR, "preview", "index.html")
-        if clean.startswith("/brand/") or clean.startswith("/assets/"):
+            return os.path.join(ROOT_DIR, "index.html")
+        if clean.startswith("/brand/") or clean.startswith("/assets/") or clean.startswith("/data/"):
             return os.path.join(ROOT_DIR, "public", clean.lstrip("/"))
-        if clean == "/data/portfolio-data.json":
-            return os.path.join(ROOT_DIR, "src", "data", "portfolio-data.json")
-        return os.path.join(ROOT_DIR, "preview", clean.lstrip("/"))
+        return os.path.join(ROOT_DIR, clean.lstrip("/"))
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
