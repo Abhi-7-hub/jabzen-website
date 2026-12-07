@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>JABZEN</title>
+  <meta name="description" content="JABZEN AI — Your Personal Intelligence." />
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -17,7 +18,7 @@
       margin: 0;
       width: 100%;
       height: 100%;
-      overflow: hidden;
+      overflow-x: hidden;
       background: #03050b;
       color: #f1f5f9;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
@@ -42,7 +43,7 @@
       position: relative;
       z-index: 10;
       width: 100%;
-      height: 100vh;
+      min-height: 100vh;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -53,6 +54,8 @@
       background: transparent;
       border: none;
       padding: 0;
+      min-width: 240px;
+      min-height: 240px;
       border-radius: 9999px;
       cursor: pointer;
       display: flex;
@@ -62,7 +65,7 @@
       outline: none;
     }
     .core-btn:focus-visible {
-      box-shadow: 0 0 0 2px rgba(165, 180, 252, 0.65), 0 0 0 6px #03050b;
+      box-shadow: 0 0 0 2px rgba(165, 180, 252, 0.7), 0 0 0 6px #03050b;
     }
     .core-btn.hidden-core {
       transform: scale(1.45);
@@ -88,47 +91,42 @@
       border: 1px solid rgba(148, 163, 184, 0.15);
     }
 
-    /* Consent Modal */
-    .consent-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 25;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      background: rgba(0, 0, 0, 0.45);
+    dialog:modal {
+      overscroll-behavior: contain;
+      background: transparent;
+      border: none;
+      padding: 0;
+      max-width: 100vw;
+      max-height: 100dvh;
+      color: #f1f5f9;
+      margin: auto;
+    }
+    dialog::backdrop {
+      overflow: hidden;
+      overscroll-behavior: contain;
+      background: rgba(2, 4, 12, 0.62);
       backdrop-filter: blur(6px);
     }
-    .consent-overlay.open { display: flex; }
+
+    @media (prefers-reduced-motion: no-preference) {
+      #workspace-dialog[open] {
+        animation: workspaceReveal 280ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+    }
+    @keyframes workspaceReveal {
+      from { opacity: 0; transform: scale(0.96); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
     .consent-card {
-      max-width: 360px;
-      width: 100%;
+      width: min(360px, 92vw);
       border-radius: 20px;
       padding: 22px;
       text-align: center;
     }
-
-    /* Progressive Workspace */
-    .workspace-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 30;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      animation: fadeScale 0.32s ease-out;
-    }
-    .workspace-overlay.open { display: flex; }
-    @keyframes fadeScale {
-      from { opacity: 0; transform: scale(0.96); }
-      to { opacity: 1; transform: scale(1); }
-    }
     .workspace-shell {
-      width: 100%;
-      max-width: 920px;
-      height: 88vh;
+      width: min(920px, 94vw);
+      height: 88dvh;
       max-height: 780px;
       border-radius: 24px;
       display: flex;
@@ -177,6 +175,7 @@
       cursor: pointer;
     }
     .primary-btn:hover { background: #6366f1; }
+    .primary-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
     .module-tray {
       display: none;
@@ -253,57 +252,56 @@
       id="living-core-btn"
       type="button"
       class="core-btn"
-      aria-label="JABZEN AI Core. Single click or press Space for voice. Double click or press Shift plus Enter to open workspace."
+      aria-expanded="false"
+      aria-label="JABZEN AI Core. Activate to talk, or double click or press Shift plus Enter to open workspace."
     >
       <canvas id="core-canvas" width="260" height="260" style="width:250px;height:250px;display:block;"></canvas>
       <span class="sr-only">Single click to initiate voice interaction. Double click to open JABZEN workspace.</span>
     </button>
   </main>
 
-  <!-- Explicit Voice Consent Prompt (Only on Single-Click if consent not granted) -->
-  <div id="consent-overlay" class="consent-overlay" role="dialog" aria-modal="true" aria-label="Microphone permission consent">
-    <div class="glass consent-card" onclick="event.stopPropagation()">
-      <div style="font-size:14px;font-weight:600;margin-bottom:8px;">Enable Voice Interaction?</div>
+  <!-- Native Modal <dialog>: Explicit Voice Consent -->
+  <dialog id="consent-dialog" closedby="any" aria-labelledby="mic-consent-title">
+    <div class="glass consent-card">
+      <h1 id="mic-consent-title" style="font-size:14px;font-weight:600;margin:0 0 8px;">Enable Voice Interaction?</h1>
       <p style="font-size:12px;color:#94a3b8;line-height:1.55;margin:0 0 14px;">
         JABZEN never activates your microphone without explicit permission.
       </p>
       <div style="display:flex;justify-content:center;gap:8px;">
-        <button class="primary-btn" onclick="grantMicAndListen()">Allow Voice</button>
-        <button class="pill-btn" onclick="closeConsentAndOpenWorkspace()">Open Text Workspace</button>
+        <button type="button" class="primary-btn" autofocus onclick="grantMicAndListen()">Allow Voice</button>
+        <button type="button" class="pill-btn" onclick="closeConsentAndOpenWorkspace()">Open Workspace</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <!-- Minimal Progressive Workspace (Hidden until Double Click) -->
-  <div id="workspace-overlay" class="workspace-overlay" role="dialog" aria-modal="true" aria-label="JABZEN Workspace">
+  <!-- Native Modal <dialog>: Minimal Progressive Workspace -->
+  <dialog id="workspace-dialog" closedby="any" aria-labelledby="workspace-title">
     <div class="glass workspace-shell">
       <header class="ws-header">
         <div style="display:flex;align-items:center;gap:10px;">
-          <img src="/brand/jabzen-ai-logo.svg" alt="JABZEN" width="26" height="26" />
-          <span class="font-display" style="font-size:14px;font-weight:600;letter-spacing:0.14em;">JABZEN</span>
+          <img src="/brand/jabzen-ai-logo.svg" alt="JABZEN" width="24" height="24" />
+          <h1 id="workspace-title" class="font-display" style="margin:0;font-size:14px;font-weight:600;letter-spacing:0.12em;">JABZEN</h1>
           <span id="ws-core-state" class="font-mono" style="font-size:10px;padding:2px 8px;border-radius:999px;border:1px solid rgba(129,140,248,0.28);background:rgba(79,70,229,0.12);color:#c7d2fe;text-transform:uppercase;">idle</span>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
-          <button class="pill-btn" id="scope-btn" onclick="toggleScope()">Personal</button>
-          <button class="pill-btn" id="modules-btn" onclick="toggleTray()">Conversation ▾</button>
-          <button class="pill-btn" onclick="closeWorkspace()" title="Return to Core (Esc)">⌖ Core</button>
+          <button type="button" class="pill-btn" id="scope-btn" onclick="toggleScope()">Personal</button>
+          <button type="button" class="pill-btn" id="modules-btn" onclick="toggleTray()">Conversation ▾</button>
+          <button type="button" class="pill-btn" onclick="closeWorkspace()" aria-label="Return to Galaxy Core">⌖ Core</button>
         </div>
       </header>
 
       <div id="module-tray" class="module-tray"></div>
       <div id="ws-body" class="ws-body"></div>
     </div>
-  </div>
+  </dialog>
 
   <script>
     const PANELS = [
       { id: "conversation", label: "Conversation" },
-      { id: "tasks", label: "Personal Tasks" },
-      { id: "projects", label: "Projects (IGPL)" },
-      { id: "approvals", label: "Approvals" },
+      { id: "projects", label: "Portfolio (IGPL)" },
       { id: "memory", label: "AI Memory" },
-      { id: "automation", label: "Automation (L1–L5)" },
-      { id: "settings", label: "Core States & Settings" },
+      { id: "settings", label: "Preferences" },
+      { id: "tasks", label: "Tasks & Approvals" },
       { id: "reports", label: "Reports" }
     ];
 
@@ -319,34 +317,29 @@
       offline: { p: "100,116,139", s: "71,85,105", g: "rgba(100,116,139,0.1)", sp: 0.25, r: 0.84 }
     };
 
-    let coreState = "idle";
-    let workspaceOpen = false;
+    let coreState = navigator.onLine ? "idle" : "offline";
     let micGranted = false;
     let scope = "Personal";
+    let language = "auto";
     let activePanel = "conversation";
-    let autonomy = 3;
     let portfolioData = null;
     let voiceNotice = "";
+    let isSending = false;
     let clickTimer = null;
     let lastTap = 0;
 
-    let messages = [
-      { role: "ai", text: "JABZEN AI online. Preserved IGPL & brand portfolio context loaded. Communicate naturally in English, Hindi, or Hinglish.", meta: "Ready" }
-    ];
-    let tasks = [
-      { id: 1, title: "Review Match-Day Reel Cut & Sponsor Placement", project: "IGPL (@official.igpl)", done: false },
-      { id: 2, title: "Confirm Carousel Copy for Mumbai Garudas", project: "IGPL Franchises", done: false }
-    ];
-    let approvals = [
-      { id: 1, title: "Pre-Season Countdown Reel (9:16)", ws: "Goa Eagles", status: "pending" },
-      { id: 2, title: "Player Spotlight Carousel (6 Slides)", ws: "Bengaluru Stallions", status: "pending" }
-    ];
+    let messages = [];
     let memories = [
       { id: 1, cat: "project", title: "IGPL League Operations", text: "11 franchise accounts + @official.igpl across Instagram, LinkedIn, X.", src: "portfolio-data.json", status: "confirmed" },
-      { id: 2, cat: "preference", title: "Multilingual Communication", text: "Supports English, Hindi, and Hinglish naturally.", src: "Master Vision", status: "confirmed" }
+      { id: 2, cat: "preference", title: "Multilingual Communication", text: "Supports English, Hindi, and Hinglish naturally.", src: "User Product Vision", status: "confirmed" }
     ];
 
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let reduceMotion = motionQuery.matches;
+    motionQuery.addEventListener("change", () => { reduceMotion = motionQuery.matches; });
+
+    window.addEventListener("online", () => { if (coreState === "offline") setState("idle"); });
+    window.addEventListener("offline", () => { setState("offline"); });
 
     // Galaxy Starfield
     (function initGalaxy() {
@@ -359,7 +352,7 @@
         w = window.innerWidth; h = window.innerHeight;
         c.width = w * dpr; c.height = h * dpr;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const count = Math.min(200, Math.max(70, Math.floor((w * h) / 9500)));
+        const count = Math.min(220, Math.max(70, Math.floor((w * h) / 9500)));
         stars = Array.from({ length: count }, () => ({
           x: Math.random() * w, y: Math.random() * h,
           z: 0.25 + Math.random() * 0.75,
@@ -476,13 +469,46 @@
       frame();
     })();
 
+    const coreBtn = document.getElementById("living-core-btn");
+    const consentDialog = document.getElementById("consent-dialog");
+    const workspaceDialog = document.getElementById("workspace-dialog");
+
     function setState(st) {
       coreState = st;
       document.getElementById("ws-core-state").textContent = st;
     }
 
-    // Core Single vs Double Click & Keyboard
-    const coreBtn = document.getElementById("living-core-btn");
+    // Light-dismiss fallback when closedby="any" is unsupported (e.g. Safari)
+    function attachLightDismissFallback(dialog) {
+      if ("closedBy" in HTMLDialogElement.prototype) return;
+      let pressedOutside = false;
+      const isOutside = (e) => {
+        const card = dialog.firstElementChild;
+        if (!card) return false;
+        const r = card.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      dialog.addEventListener("pointerdown", (e) => { pressedOutside = isOutside(e); });
+      dialog.addEventListener("pointerup", (e) => {
+        if (pressedOutside && isOutside(e)) dialog.close();
+        pressedOutside = false;
+      });
+    }
+    attachLightDismissFallback(consentDialog);
+    attachLightDismissFallback(workspaceDialog);
+
+    workspaceDialog.addEventListener("close", () => {
+      workspaceDialog.returnValue = "";
+      document.getElementById("cosmos-bg").classList.remove("dimmed");
+      coreBtn.classList.remove("hidden-core");
+      coreBtn.setAttribute("aria-expanded", "false");
+      document.getElementById("module-tray").classList.remove("open");
+    });
+
+    consentDialog.addEventListener("close", () => {
+      consentDialog.returnValue = "";
+    });
+
     coreBtn.addEventListener("click", () => {
       if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; return; }
       clickTimer = setTimeout(() => { clickTimer = null; singleActivate(); }, 240);
@@ -498,25 +524,18 @@
     });
     coreBtn.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); openWorkspace(); }
-      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); singleActivate(); }
-    });
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        document.getElementById("consent-overlay").classList.remove("open");
-        if (workspaceOpen) closeWorkspace();
-      }
     });
 
     function singleActivate() {
       if (!micGranted) {
-        document.getElementById("consent-overlay").classList.add("open");
+        if (!consentDialog.open) consentDialog.showModal();
         return;
       }
       startListening();
     }
 
     async function grantMicAndListen() {
-      document.getElementById("consent-overlay").classList.remove("open");
+      consentDialog.close();
       try {
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
           const s = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -526,13 +545,13 @@
         startListening();
       } catch {
         setState("error");
-        voiceNotice = "Microphone permission was denied.";
+        voiceNotice = "Microphone permission was not granted.";
         setTimeout(() => setState("idle"), 1600);
       }
     }
 
     function closeConsentAndOpenWorkspace() {
-      document.getElementById("consent-overlay").classList.remove("open");
+      consentDialog.close();
       openWorkspace();
     }
 
@@ -540,13 +559,13 @@
       const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!Rec) {
         setState("attention");
-        voiceNotice = "Browser SpeechRecognition unavailable here. Use the text workspace.";
+        voiceNotice = "Browser SpeechRecognition API is unavailable in this browser. Use text input.";
         openWorkspace();
         return;
       }
       setState("listening");
       const r = new Rec();
-      r.lang = "en-US";
+      r.lang = language === "hi" ? "hi-IN" : "en-US";
       r.onresult = (e) => {
         const text = e.results?.[0]?.[0]?.transcript;
         if (text) { openWorkspace(); sendMsg(text); }
@@ -558,23 +577,20 @@
     }
 
     function openWorkspace() {
-      workspaceOpen = true;
+      if (consentDialog.open) consentDialog.close();
       document.getElementById("cosmos-bg").classList.add("dimmed");
       coreBtn.classList.add("hidden-core");
-      document.getElementById("workspace-overlay").classList.add("open");
+      coreBtn.setAttribute("aria-expanded", "true");
+      if (!workspaceDialog.open) workspaceDialog.showModal();
       renderWorkspace();
     }
 
     function closeWorkspace() {
-      workspaceOpen = false;
-      document.getElementById("cosmos-bg").classList.remove("dimmed");
-      coreBtn.classList.remove("hidden-core");
-      document.getElementById("workspace-overlay").classList.remove("open");
-      document.getElementById("module-tray").classList.remove("open");
+      if (workspaceDialog.open) workspaceDialog.close();
     }
 
     function toggleScope() {
-      scope = scope === "Personal" ? "Professional · IGPL" : "Personal";
+      scope = scope === "Personal" ? "Professional" : "Personal";
       document.getElementById("scope-btn").textContent = scope;
       renderWorkspace();
     }
@@ -586,63 +602,87 @@
     function selectPanel(id) {
       activePanel = id;
       const meta = PANELS.find(p => p.id === id);
-      document.getElementById("modules-btn").textContent = (meta ? meta.label : "Modules") + " ▾";
+      document.getElementById("modules-btn").textContent = (meta ? meta.label : "Conversation") + " ▾";
       document.getElementById("module-tray").classList.remove("open");
       renderWorkspace();
     }
 
-    function sendMsg(text) {
+    async function sendMsg(text) {
       const val = (text || document.getElementById("ws-chat-input")?.value || "").trim();
-      if (!val) return;
+      if (!val || isSending) return;
       messages.push({ role: "user", text: val, meta: "Now" });
+      isSending = true;
       setState("thinking");
       renderWorkspace();
-      setTimeout(() => {
-        const q = val.toLowerCase();
-        let reply = `Samajh gaya ("${val}"). Phase 1–3 visual shell local ${scope} context par chal raha hai; Phase 5 me server AI connect hoga.`;
-        if (q.includes("igpl") || q.includes("franchise")) {
-          const list = (portfolioData?.featuredCaseStudy?.franchiseAccounts || []).map(f => `• ${f.name} (${f.handle})`).join("\n");
-          reply = `IGPL Franchises (portfolio-data.json):\n${list}`;
-        } else if (q.includes("task") || q.includes("approval")) {
-          reply = `Session state (${scope}): ${tasks.filter(t => !t.done).length} open tasks, ${approvals.filter(a => a.status === "pending").length} pending approvals.`;
-        }
-        messages.push({ role: "ai", text: reply, meta: "Local Context" });
-        setState("completed");
+
+      try {
+        const res = await fetch("/api/ai/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: val, scope, language })
+        });
+        let data = null;
+        try { data = await res.json(); } catch {}
+        const notice = data?.message || data?.error ||
+          "No server-side AI runtime is connected on this static host (Phase 1 Visual Milestone). JABZEN does not simulate fake AI responses.";
+        messages.push({ role: "ai", text: notice, meta: res.ok ? "Server" : "System Notice" });
+        setState(res.ok ? "completed" : "attention");
+      } catch {
+        messages.push({
+          role: "ai",
+          text: "No server-side AI runtime is connected yet (Phase 1 Visual Milestone). JABZEN does not simulate fake AI responses.",
+          meta: "System Notice"
+        });
+        setState("attention");
+      } finally {
+        isSending = false;
         renderWorkspace();
-        setTimeout(() => setState("idle"), 1000);
-      }, 360);
+        setTimeout(() => {
+          if (coreState === "completed" || coreState === "attention" || coreState === "error") setState("idle");
+        }, 1600);
+      }
+    }
+
+    function exportMemories() {
+      const blob = new Blob([JSON.stringify(memories, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "jabzen-memory-export.json";
+      a.click();
+      URL.revokeObjectURL(url);
     }
 
     function renderWorkspace() {
       const tray = document.getElementById("module-tray");
       tray.innerHTML = PANELS.map(p => `
-        <button class="pill-btn" style="border-radius:10px;${activePanel === p.id ? 'border-color:rgba(129,140,248,0.6);background:rgba(79,70,229,0.22);' : ''}" onclick="selectPanel('${p.id}')">${p.label}</button>
+        <button type="button" class="pill-btn" style="border-radius:10px;${activePanel === p.id ? 'border-color:rgba(129,140,248,0.6);background:rgba(79,70,229,0.22);' : ''}" onclick="selectPanel('${p.id}')">${p.label}</button>
       `).join("");
 
       const body = document.getElementById("ws-body");
       if (activePanel === "conversation") {
         body.innerHTML = `
           <div style="flex:1;overflow-y:auto;padding-right:4px;">
-            <div class="font-mono" style="font-size:10px;color:#64748b;margin-bottom:10px;">SCOPE: ${scope} · PHASE 1–3 PROGRESSIVE SHELL</div>
-            ${messages.map(m => `
+            <div class="font-mono" style="font-size:10px;color:#64748b;margin-bottom:10px;">SCOPE: ${scope} · PHASE 1 VISUAL MILESTONE</div>
+            ${messages.length === 0 ? `
+              <div class="sub-card" style="color:#94a3b8;font-size:13px;line-height:1.55;">
+                Minimal conversation workspace active. JABZEN does not simulate fake AI responses when a server-side AI provider is not yet connected (Phase 5).
+              </div>
+            ` : messages.map(m => `
               <div class="msg ${m.role}">
-                <div class="font-mono" style="font-size:10px;color:#94a3b8;margin-bottom:4px;">${m.role === 'user' ? 'You' : 'JABZEN'} · ${m.meta}</div>
+                <div class="font-mono" style="font-size:10px;color:#94a3b8;margin-bottom:4px;">${m.role === 'user' ? 'You' : 'JABZEN System'} · ${m.meta}</div>
                 <div>${m.text}</div>
               </div>
             `).join("")}
           </div>
           <div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
-              <button class="pill-btn" style="font-size:11px;" onclick="sendMsg('IGPL ke 11 franchises batao')">IGPL ke 11 franchises batao</button>
-              <button class="pill-btn" style="font-size:11px;" onclick="sendMsg('Pending tasks aur approvals check kro')">Pending tasks &amp; approvals</button>
-              <button class="pill-btn" style="font-size:11px;" onclick="selectPanel('projects')">Open IGPL Projects</button>
-            </div>
             <div class="input-bar">
-              <input id="ws-chat-input" placeholder="Communicate naturally in English, Hindi, or Hinglish..." onkeydown="if(event.key==='Enter')sendMsg()" />
-              <button class="pill-btn" onclick="singleActivate()" title="Voice">🎙</button>
-              <button class="primary-btn" onclick="sendMsg()">↑</button>
+              <label for="ws-chat-input" class="sr-only">Message JABZEN</label>
+              <input id="ws-chat-input" autofocus placeholder="Send a message..." onkeydown="if(event.key==='Enter')sendMsg()" />
+              <button type="button" class="pill-btn" onclick="singleActivate()" aria-label="Start voice input">🎙</button>
+              <button type="button" class="primary-btn" ${isSending ? 'disabled' : ''} onclick="sendMsg()" aria-label="Send message">↑</button>
             </div>
-            ${voiceNotice ? `<div class="font-mono" style="font-size:11px;color:#fcd34d;margin-top:6px;">${voiceNotice}</div>` : ''}
+            ${voiceNotice ? `<div role="status" class="font-mono" style="font-size:11px;color:#fcd34d;margin-top:6px;">${voiceNotice}</div>` : ''}
           </div>
         `;
       } else if (activePanel === "projects") {
@@ -654,7 +694,7 @@
           <p style="font-size:12.5px;color:#94a3b8;margin:0 0 12px;">${igpl.subtitle}</p>
           <div class="grid-cards">
             ${igpl.franchiseAccounts.map(f => `
-              <a href="${f.instagramUrl}" target="_blank" rel="noopener" class="sub-card" style="text-decoration:none;color:inherit;display:flex;align-items:center;gap:10px;margin:0;">
+              <a href="${f.instagramUrl}" target="_blank" rel="noopener noreferrer" class="sub-card" style="text-decoration:none;color:inherit;display:flex;align-items:center;gap:10px;margin:0;">
                 <span class="font-mono" style="width:32px;height:32px;border-radius:8px;background:${f.color};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;flex-shrink:0;">${f.initials}</span>
                 <div><div style="font-size:12px;font-weight:600;">${f.name}</div><div class="font-mono" style="font-size:10px;color:#94a3b8;">${f.handle}</div></div>
               </a>
@@ -670,29 +710,12 @@
             `).join("")}
           </div>
         ` : `<div class="sub-card">Loading portfolio-data.json...</div>`;
-      } else if (activePanel === "tasks") {
-        body.innerHTML = `
-          <h2 class="font-display" style="margin:0 0 12px;font-size:18px;">Tasks (Session Preview)</h2>
-          ${tasks.map(t => `
-            <div class="sub-card" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;" onclick="tasks=tasks.map(x=>x.id===${t.id}?{...x,done:!x.done}:x);renderWorkspace();">
-              <div><div style="font-size:13px;text-decoration:${t.done ? 'line-through' : 'none'};color:${t.done ? '#64748b' : '#f1f5f9'};">${t.done ? '☑' : '☐'} ${t.title}</div><div style="font-size:11px;color:#94a3b8;margin-top:3px;">${t.project}</div></div>
-              <span class="font-mono" style="font-size:10px;color:#94a3b8;">${t.done ? 'CONFIRMED' : 'OPEN'}</span>
-            </div>
-          `).join("")}
-        `;
-      } else if (activePanel === "approvals") {
-        body.innerHTML = `
-          <h2 class="font-display" style="margin:0 0 12px;font-size:18px;">Pending Approvals (Preview)</h2>
-          ${approvals.map(a => `
-            <div class="sub-card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-              <div><div style="font-size:13px;">${a.title}</div><div style="font-size:11px;color:#94a3b8;">${a.ws}</div></div>
-              ${a.status === 'pending' ? `<div style="display:flex;gap:6px;"><button class="primary-btn" onclick="approvals=approvals.map(x=>x.id===${a.id}?{...x,status:'approved'}:x);renderWorkspace();">Approve</button><button class="pill-btn" onclick="approvals=approvals.map(x=>x.id===${a.id}?{...x,status:'revision'}:x);renderWorkspace();">Revision</button></div>` : `<span class="font-mono" style="font-size:10px;color:#a5b4fc;text-transform:uppercase;">${a.status}</span>`}
-            </div>
-          `).join("")}
-        `;
       } else if (activePanel === "memory") {
         body.innerHTML = `
-          <h2 class="font-display" style="margin:0 0 12px;font-size:18px;">AI Memory Control</h2>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h2 class="font-display" style="margin:0;font-size:18px;">User-Controlled Memory</h2>
+            <button type="button" class="pill-btn" onclick="exportMemories()">Export JSON</button>
+          </div>
           ${memories.map(m => `
             <div class="sub-card">
               <div style="display:flex;justify-content:space-between;font-size:12px;"><strong style="color:#c7d2fe;">${m.title}</strong><span class="font-mono" style="font-size:10px;color:#94a3b8;">${m.cat} · ${m.status}</span></div>
@@ -701,29 +724,20 @@
             </div>
           `).join("")}
         `;
-      } else if (activePanel === "automation") {
-        body.innerHTML = `
-          <h2 class="font-display" style="margin:0 0 12px;font-size:18px;">Autonomy Levels (1–5)</h2>
-          ${[1,2,3,4,5].map(l => `
-            <button class="sub-card" style="width:100%;text-align:left;cursor:pointer;color:#e2e8f0;${autonomy===l ? 'border-color:rgba(129,140,248,0.6);background:rgba(79,70,229,0.16);' : ''}" onclick="autonomy=${l};renderWorkspace();">
-              Level ${l}: ${['Observe & inform','Analyze & recommend','Prepare actions for approval','Execute authorized workflows','Scoped recurring workflows + audit log'][l-1]}
-            </button>
-          `).join("")}
-        `;
       } else if (activePanel === "settings") {
         body.innerHTML = `
-          <h2 class="font-display" style="margin:0 0 10px;font-size:18px;">Test Living Core States</h2>
-          <p style="font-size:12px;color:#94a3b8;margin:0 0 12px;">Switch state and click Core (or press Esc) to observe the cosmic core animation.</p>
+          <h2 class="font-display" style="margin:0 0 10px;font-size:18px;">Language Preference</h2>
           <div style="display:flex;flex-wrap:wrap;gap:6px;">
-            ${Object.keys(PALETTES).map(st => `<button class="pill-btn font-mono" style="text-transform:uppercase;font-size:11px;${coreState===st ? 'border-color:rgba(129,140,248,0.65);background:rgba(79,70,229,0.22);' : ''}" onclick="setState('${st}');renderWorkspace();">${st}</button>`).join("")}
+            ${["auto", "en", "hi", "hinglish"].map(l => `<button type="button" class="pill-btn font-mono" style="text-transform:uppercase;font-size:11px;${language===l ? 'border-color:rgba(129,140,248,0.65);background:rgba(79,70,229,0.22);' : ''}" onclick="language='${l}';renderWorkspace();">${l}</button>`).join("")}
           </div>
         `;
       } else {
+        const meta = PANELS.find(p => p.id === activePanel);
         body.innerHTML = `
           <div class="sub-card">
-            <div class="font-mono" style="font-size:10px;color:#fcd34d;">PHASE 8+ · NOT ACTIVE IN MVP</div>
-            <h2 class="font-display" style="margin:6px 0;">Reports</h2>
-            <p style="font-size:12.5px;color:#94a3b8;margin:0;">No fabricated analytics are shown. Real reports populate once PostgreSQL, verified task logs, and platform APIs are connected.</p>
+            <div class="font-mono" style="font-size:10px;color:#fcd34d;">PHASE 8+ · NOT ACTIVE IN PHASE 1</div>
+            <h2 class="font-display" style="margin:6px 0;">${meta ? meta.label : "Module"}</h2>
+            <p style="font-size:12.5px;color:#94a3b8;margin:0;">No fabricated tasks, approvals, or analytics are displayed. Verified modules connect in Phases 4–8 with PostgreSQL and Auth.</p>
           </div>
         `;
       }
