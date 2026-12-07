@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>JABZEN</title>
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #03050b;
+      color: #f1f5f9;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .font-display { font-family: 'Space Grotesk', system-ui, sans-serif; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+    .cosmos-backdrop {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 80% 60% at 50% 45%, rgba(22, 34, 72, 0.34), transparent 70%),
+        radial-gradient(ellipse 50% 45% at 62% 38%, rgba(76, 29, 149, 0.12), transparent 65%),
+        linear-gradient(180deg, #020308 0%, #050916 55%, #02040a 100%);
+      transition: opacity 0.6s ease;
+    }
+    .cosmos-backdrop.dimmed { opacity: 0.48; }
+
+    .stage {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .core-btn {
+      position: relative;
+      background: transparent;
+      border: none;
+      padding: 0;
+      border-radius: 9999px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
+      outline: none;
+    }
+    .core-btn:focus-visible {
+      box-shadow: 0 0 0 2px rgba(165, 180, 252, 0.65), 0 0 0 6px #03050b;
+    }
+    .core-btn.hidden-core {
+      transform: scale(1.45);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .glass {
+      background: rgba(8, 13, 28, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+    }
+
+    /* Consent Modal */
+    .consent-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(6px);
+    }
+    .consent-overlay.open { display: flex; }
+    .consent-card {
+      max-width: 360px;
+      width: 100%;
+      border-radius: 20px;
+      padding: 22px;
+      text-align: center;
+    }
+
+    /* Progressive Workspace */
+    .workspace-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      animation: fadeScale 0.32s ease-out;
+    }
+    .workspace-overlay.open { display: flex; }
+    @keyframes fadeScale {
+      from { opacity: 0; transform: scale(0.96); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .workspace-shell {
+      width: 100%;
+      max-width: 920px;
+      height: 88vh;
+      max-height: 780px;
+      border-radius: 24px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+    }
+    .ws-header {
+      height: 56px;
+      padding: 0 18px;
+      border-bottom: 1px solid rgba(30, 41, 59, 0.75);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .ws-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+    }
+    .pill-btn {
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(51, 65, 85, 0.85);
+      color: #e2e8f0;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pill-btn:hover { border-color: rgba(129, 140, 248, 0.45); }
+    .primary-btn {
+      background: #4f46e5;
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 7px 14px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .primary-btn:hover { background: #6366f1; }
+
+    .module-tray {
+      display: none;
+      padding: 12px 18px;
+      border-bottom: 1px solid rgba(30, 41, 59, 0.8);
+      background: rgba(4, 7, 18, 0.92);
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .module-tray.open { display: flex; }
+
+    .msg {
+      max-width: 86%;
+      border-radius: 16px;
+      padding: 11px 14px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      margin-bottom: 10px;
+      white-space: pre-line;
+    }
+    .msg.user {
+      margin-left: auto;
+      background: rgba(79, 70, 229, 0.2);
+      border: 1px solid rgba(129, 140, 248, 0.32);
+    }
+    .msg.ai {
+      margin-right: auto;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(30, 41, 59, 0.9);
+      color: #e2e8f0;
+    }
+    .input-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      background: #040712;
+      border: 1px solid rgba(51, 65, 85, 0.85);
+      border-radius: 16px;
+      padding: 8px 10px;
+      margin-top: 8px;
+    }
+    .input-bar input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: #f1f5f9;
+      font-size: 13.5px;
+      outline: none;
+    }
+    .sub-card {
+      background: rgba(15, 23, 42, 0.58);
+      border: 1px solid rgba(30, 41, 59, 0.92);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 8px;
+    }
+    .grid-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 1. Infinite Cosmic Galaxy -->
+  <div class="cosmos-backdrop" id="cosmos-bg" aria-hidden="true">
+    <canvas id="galaxy-canvas" style="width:100%;height:100%;display:block;"></canvas>
+  </div>
+
+  <!-- 2. Centered Living AI Intelligence Core (Only visible element by default) -->
+  <main class="stage">
+    <button
+      id="living-core-btn"
+      type="button"
+      class="core-btn"
+      aria-label="JABZEN AI Core. Single click or press Space for voice. Double click or press Shift plus Enter to open workspace."
+    >
+      <canvas id="core-canvas" width="260" height="260" style="width:250px;height:250px;display:block;"></canvas>
+      <span class="sr-only">Single click to initiate voice interaction. Double click to open JABZEN workspace.</span>
+    </button>
+  </main>
+
+  <!-- Explicit Voice Consent Prompt (Only on Single-Click if consent not granted) -->
+  <div id="consent-overlay" class="consent-overlay" role="dialog" aria-modal="true" aria-label="Microphone permission consent">
+    <div class="glass consent-card" onclick="event.stopPropagation()">
+      <div style="font-size:14px;font-weight:600;margin-bottom:8px;">Enable Voice Interaction?</div>
+      <p style="font-size:12px;color:#94a3b8;line-height:1.55;margin:0 0 14px;">
+        JABZEN never activates your microphone without explicit permission.
+      </p>
+      <div style="display:flex;justify-content:center;gap:8px;">
+        <button class="primary-btn" onclick="grantMicAndListen()">Allow Voice</button>
+        <button class="pill-btn" onclick="closeConsentAndOpenWorkspace()">Open Text Workspace</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal Progressive Workspace (Hidden until Double Click) -->
+  <div id="workspace-overlay" class="workspace-overlay" role="dialog" aria-modal="true" aria-label="JABZEN Workspace">
+    <div class="glass workspace-shell">
+      <header class="ws-header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <img src="/brand/jabzen-ai-logo.svg" alt="JABZEN" width="26" height="26" />
+          <span class="font-display" style="font-size:14px;font-weight:600;letter-spacing:0.14em;">JABZEN</span>
+          <span id="ws-core-state" class="font-mono" style="font-size:10px;padding:2px 8px;border-radius:999px;border:1px solid rgba(129,140,248,0.28);background:rgba(79,70,229,0.12);color:#c7d2fe;text-transform:uppercase;">idle</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button class="pill-btn" id="scope-btn" onclick="toggleScope()">Personal</button>
+          <button class="pill-btn" id="modules-btn" onclick="toggleTray()">Conversation ▾</button>
+          <button class="pill-btn" onclick="closeWorkspace()" title="Return to Core (Esc)">⌖ Core</button>
+        </div>
+      </header>
+
+      <div id="module-tray" class="module-tray"></div>
+      <div id="ws-body" class="ws-body"></div>
+    </div>
+  </div>
+
+  <script>
+    const PANELS = [
+      { id: "conversation", label: "Conversation" },
+      { id: "tasks", label: "Personal Tasks" },
+      { id: "projects", label: "Projects (IGPL)" },
+      { id: "approvals", label: "Approvals" },
+      { id: "memory", label: "AI Memory" },
+      { id: "automation", label: "Automation (L1–L5)" },
+      { id: "settings", label: "Core States & Settings" },
+      { id: "reports", label: "Reports" }
+    ];
+
+    const PALETTES = {
+      idle: { p: "96,165,250", s: "167,139,250", g: "rgba(96,165,250,0.22)", sp: 1, r: 1 },
+      listening: { p: "125,211,252", s: "196,181,253", g: "rgba(125,211,252,0.34)", sp: 1.55, r: 1.15 },
+      thinking: { p: "147,197,253", s: "139,92,246", g: "rgba(139,92,246,0.32)", sp: 2.3, r: 0.86 },
+      speaking: { p: "165,243,252", s: "96,165,250", g: "rgba(165,243,252,0.36)", sp: 1.8, r: 1.12 },
+      executing: { p: "59,130,246", s: "167,139,250", g: "rgba(59,130,246,0.32)", sp: 2.1, r: 1.05 },
+      completed: { p: "191,219,254", s: "248,250,252", g: "rgba(191,219,254,0.34)", sp: 1.15, r: 1.08 },
+      attention: { p: "196,181,253", s: "251,191,36", g: "rgba(196,181,253,0.28)", sp: 1.35, r: 1.06 },
+      error: { p: "248,113,113", s: "251,146,60", g: "rgba(248,113,113,0.25)", sp: 0.8, r: 0.94 },
+      offline: { p: "100,116,139", s: "71,85,105", g: "rgba(100,116,139,0.1)", sp: 0.25, r: 0.84 }
+    };
+
+    let coreState = "idle";
+    let workspaceOpen = false;
+    let micGranted = false;
+    let scope = "Personal";
+    let activePanel = "conversation";
+    let autonomy = 3;
+    let portfolioData = null;
+    let voiceNotice = "";
+    let clickTimer = null;
+    let lastTap = 0;
+
+    let messages = [
+      { role: "ai", text: "JABZEN AI online. Preserved IGPL & brand portfolio context loaded. Communicate naturally in English, Hindi, or Hinglish.", meta: "Ready" }
+    ];
+    let tasks = [
+      { id: 1, title: "Review Match-Day Reel Cut & Sponsor Placement", project: "IGPL (@official.igpl)", done: false },
+      { id: 2, title: "Confirm Carousel Copy for Mumbai Garudas", project: "IGPL Franchises", done: false }
+    ];
+    let approvals = [
+      { id: 1, title: "Pre-Season Countdown Reel (9:16)", ws: "Goa Eagles", status: "pending" },
+      { id: 2, title: "Player Spotlight Carousel (6 Slides)", ws: "Bengaluru Stallions", status: "pending" }
+    ];
+    let memories = [
+      { id: 1, cat: "project", title: "IGPL League Operations", text: "11 franchise accounts + @official.igpl across Instagram, LinkedIn, X.", src: "portfolio-data.json", status: "confirmed" },
+      { id: 2, cat: "preference", title: "Multilingual Communication", text: "Supports English, Hindi, and Hinglish naturally.", src: "Master Vision", status: "confirmed" }
+    ];
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // Galaxy Starfield
+    (function initGalaxy() {
+      const c = document.getElementById("galaxy-canvas");
+      const ctx = c.getContext("2d");
+      let w = 0, h = 0, stars = [];
+      const tints = ["241,245,249", "191,219,254", "221,214,254"];
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        w = window.innerWidth; h = window.innerHeight;
+        c.width = w * dpr; c.height = h * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const count = Math.min(200, Math.max(70, Math.floor((w * h) / 9500)));
+        stars = Array.from({ length: count }, () => ({
+          x: Math.random() * w, y: Math.random() * h,
+          z: 0.25 + Math.random() * 0.75,
+          r: 0.45 + Math.random() * 1.25,
+          a: 0.16 + Math.random() * 0.56,
+          ph: Math.random() * Math.PI * 2,
+          sp: 0.004 + Math.random() * 0.01,
+          t: tints[Math.floor(Math.random() * tints.length)]
+        }));
+      }
+      function frame() {
+        ctx.clearRect(0, 0, w, h);
+        for (const s of stars) {
+          if (!reduceMotion) {
+            s.x += 0.025 * s.z; s.y -= 0.014 * s.z; s.ph += s.sp;
+            if (s.x > w + 8) s.x = -8;
+            if (s.y < -8) s.y = h + 8;
+          }
+          const tw = reduceMotion ? 1 : 0.7 + 0.3 * Math.sin(s.ph);
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${s.t},${(s.a * tw).toFixed(3)})`;
+          ctx.fill();
+        }
+        if (!reduceMotion) requestAnimationFrame(frame);
+      }
+      resize(); frame();
+      window.addEventListener("resize", resize);
+    })();
+
+    // Living Cosmic AI Core
+    (function initCore() {
+      const c = document.getElementById("core-canvas");
+      const ctx = c.getContext("2d");
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const size = 260;
+      c.width = size * dpr; c.height = size * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const pts = Array.from({ length: 64 }, (_, i) => ({
+        a: (i / 64) * Math.PI * 2,
+        r: 18 + (i % 5) * 11 + Math.random() * 8,
+        sp: (i % 2 === 0 ? 1 : -1) * (0.0035 + Math.random() * 0.006),
+        sz: 0.9 + Math.random() * 1.6,
+        op: 0.28 + Math.random() * 0.62,
+        layer: i % 3,
+        hue: i % 3
+      }));
+      let ph = 0;
+      function frame() {
+        const pal = PALETTES[coreState] || PALETTES.idle;
+        const cx = size / 2, cy = size / 2;
+        ctx.clearRect(0, 0, size, size);
+        if (!reduceMotion) ph += 0.024 * pal.sp;
+        const br = reduceMotion ? 1 : coreState === "speaking" ? 1 + 0.1 * Math.sin(ph * 3.1) : 1 + 0.055 * Math.sin(ph);
+
+        const hg = ctx.createRadialGradient(cx, cy, 4, cx, cy, 86 * pal.r * br);
+        hg.addColorStop(0, pal.g);
+        hg.addColorStop(0.55, "rgba(76,29,149,0.07)");
+        hg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = hg;
+        ctx.beginPath(); ctx.arc(cx, cy, 86 * pal.r * br, 0, Math.PI * 2); ctx.fill();
+
+        if ((coreState === "listening" || coreState === "speaking") && !reduceMotion) {
+          for (let w = 0; w < 2; w++) {
+            const wp = (ph * 0.35 + w * 0.5) % 1;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 26 + wp * 76, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(${pal.p},${((1 - wp) * 0.28).toFixed(3)})`;
+            ctx.stroke();
+          }
+        }
+
+        const coords = [];
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          if (!reduceMotion) p.a += p.sp * pal.sp;
+          const tilt = p.layer === 0 ? 0.72 : p.layer === 1 ? 0.88 : 1;
+          const dr = p.r * pal.r * br * (coreState === "thinking" ? 0.85 + 0.15 * Math.cos(ph + i * 0.2) : 1);
+          coords.push({ x: cx + Math.cos(p.a) * dr, y: cy + Math.sin(p.a) * dr * tilt, p });
+        }
+
+        for (let i = 0; i < coords.length; i += 2) {
+          for (let j = i + 1; j < Math.min(i + 8, coords.length); j++) {
+            const d = Math.hypot(coords[i].x - coords[j].x, coords[i].y - coords[j].y);
+            if (d < 34) {
+              ctx.beginPath();
+              ctx.moveTo(coords[i].x, coords[i].y);
+              ctx.lineTo(coords[j].x, coords[j].y);
+              ctx.strokeStyle = `rgba(${pal.p},${((1 - d / 34) * 0.22).toFixed(3)})`;
+              ctx.lineWidth = 0.7;
+              ctx.stroke();
+            }
+          }
+        }
+
+        for (const pt of coords) {
+          const rgb = pt.p.hue === 2 ? "248,250,252" : pt.p.hue === 1 ? pal.s : pal.p;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.p.sz, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${rgb},${pt.p.op.toFixed(3)})`;
+          ctx.fill();
+        }
+
+        const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 24 * br);
+        cg.addColorStop(0, coreState === "offline" ? "rgba(148,163,184,0.5)" : "rgba(255,255,255,0.95)");
+        cg.addColorStop(0.35, `rgba(${pal.p},0.72)`);
+        cg.addColorStop(0.7, `rgba(${pal.s},0.22)`);
+        cg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = cg;
+        ctx.beginPath(); ctx.arc(cx, cy, 24 * br, 0, Math.PI * 2); ctx.fill();
+
+        if (!reduceMotion) requestAnimationFrame(frame);
+      }
+      frame();
+    })();
+
+    function setState(st) {
+      coreState = st;
+      document.getElementById("ws-core-state").textContent = st;
+    }
+
+    // Core Single vs Double Click & Keyboard
+    const coreBtn = document.getElementById("living-core-btn");
+    coreBtn.addEventListener("click", () => {
+      if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; return; }
+      clickTimer = setTimeout(() => { clickTimer = null; singleActivate(); }, 240);
+    });
+    coreBtn.addEventListener("dblclick", () => {
+      if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
+      openWorkspace();
+    });
+    coreBtn.addEventListener("touchend", (e) => {
+      const now = Date.now();
+      if (now - lastTap < 300) { e.preventDefault(); lastTap = 0; openWorkspace(); }
+      else lastTap = now;
+    });
+    coreBtn.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); openWorkspace(); }
+      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); singleActivate(); }
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        document.getElementById("consent-overlay").classList.remove("open");
+        if (workspaceOpen) closeWorkspace();
+      }
+    });
+
+    function singleActivate() {
+      if (!micGranted) {
+        document.getElementById("consent-overlay").classList.add("open");
+        return;
+      }
+      startListening();
+    }
+
+    async function grantMicAndListen() {
+      document.getElementById("consent-overlay").classList.remove("open");
+      try {
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+          s.getTracks().forEach(t => t.stop());
+        }
+        micGranted = true;
+        startListening();
+      } catch {
+        setState("error");
+        voiceNotice = "Microphone permission was denied.";
+        setTimeout(() => setState("idle"), 1600);
+      }
+    }
+
+    function closeConsentAndOpenWorkspace() {
+      document.getElementById("consent-overlay").classList.remove("open");
+      openWorkspace();
+    }
+
+    function startListening() {
+      const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!Rec) {
+        setState("attention");
+        voiceNotice = "Browser SpeechRecognition unavailable here. Use the text workspace.";
+        openWorkspace();
+        return;
+      }
+      setState("listening");
+      const r = new Rec();
+      r.lang = "en-US";
+      r.onresult = (e) => {
+        const text = e.results?.[0]?.[0]?.transcript;
+        if (text) { openWorkspace(); sendMsg(text); }
+        else setState("idle");
+      };
+      r.onerror = () => { setState("error"); setTimeout(() => setState("idle"), 1500); };
+      r.onend = () => { if (coreState === "listening") setState("idle"); };
+      r.start();
+    }
+
+    function openWorkspace() {
+      workspaceOpen = true;
+      document.getElementById("cosmos-bg").classList.add("dimmed");
+      coreBtn.classList.add("hidden-core");
+      document.getElementById("workspace-overlay").classList.add("open");
+      renderWorkspace();
+    }
+
+    function closeWorkspace() {
+      workspaceOpen = false;
+      document.getElementById("cosmos-bg").classList.remove("dimmed");
+      coreBtn.classList.remove("hidden-core");
+      document.getElementById("workspace-overlay").classList.remove("open");
+      document.getElementById("module-tray").classList.remove("open");
+    }
+
+    function toggleScope() {
+      scope = scope === "Personal" ? "Professional · IGPL" : "Personal";
+      document.getElementById("scope-btn").textContent = scope;
+      renderWorkspace();
+    }
+
+    function toggleTray() {
+      document.getElementById("module-tray").classList.toggle("open");
+    }
+
+    function selectPanel(id) {
+      activePanel = id;
+      const meta = PANELS.find(p => p.id === id);
+      document.getElementById("modules-btn").textContent = (meta ? meta.label : "Modules") + " ▾";
+      document.getElementById("module-tray").classList.remove("open");
+      renderWorkspace();
+    }
+
+    function sendMsg(text) {
+      const val = (text || document.getElementById("ws-chat-input")?.value || "").trim();
+      if (!val) return;
+      messages.push({ role: "user", text: val, meta: "Now" });
+      setState("thinking");
+      renderWorkspace();
+      setTimeout(() => {
+        const q = val.toLowerCase();
+        let reply = `Samajh gaya ("${val}"). Phase 1–3 visual shell local ${scope} context par chal raha hai; Phase 5 me server AI connect hoga.`;
+        if (q.includes("igpl") || q.includes("franchise")) {
+          const list = (portfolioData?.featuredCaseStudy?.franchiseAccounts || []).map(f => `• ${f.name} (${f.handle})`).join("\n");
+          reply = `IGPL Franchises (portfolio-data.json):\n${list}`;
+        } else if (q.includes("task") || q.includes("approval")) {
+          reply = `Session state (${scope}): ${tasks.filter(t => !t.done).length} open tasks, ${approvals.filter(a => a.status === "pending").length} pending approvals.`;
+        }
+        messages.push({ role: "ai", text: reply, meta: "Local Context" });
+        setState("completed");
+        renderWorkspace();
+        setTimeout(() => setState("idle"), 1000);
+      }, 360);
+    }
+
+    function renderWorkspace() {
+      const tray = document.getElementById("module-tray");
+      tray.innerHTML = PANELS.map(p => `
+        <button class="pill-btn" style="border-radius:10px;${activePanel === p.id ? 'border-color:rgba(129,140,248,0.6);background:rgba(79,70,229,0.22);' : ''}" onclick="selectPanel('${p.id}')">${p.label}</button>
+      `).join("");
+
+      const body = document.getElementById("ws-body");
+      if (activePanel === "conversation") {
+        body.innerHTML = `
+          <div style="flex:1;overflow-y:auto;padding-right:4px;">
+            <div class="font-mono" style="font-size:10px;color:#64748b;margin-bottom:10px;">SCOPE: ${scope} · PHASE 1–3 PROGRESSIVE SHELL</div>
+            ${messages.map(m => `
+              <div class="msg ${m.role}">
+                <div class="font-mono" style="font-size:10px;color:#94a3b8;margin-bottom:4px;">${m.role === 'user' ? 'You' : 'JABZEN'} · ${m.meta}</div>
+                <div>${m.text}</div>
+              </div>
+            `).join("")}
+          </div>
+          <div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
+              <button class="pill-btn" style="font-size:11px;" onclick="sendMsg('IGPL ke 11 franchises batao')">IGPL ke 11 franchises batao</button>
+              <button class="pill-btn" style="font-size:11px;" onclick="sendMsg('Pending tasks aur approvals check kro')">Pending tasks &amp; approvals</button>
+              <button class="pill-btn" style="font-size:11px;" onclick="selectPanel('projects')">Open IGPL Projects</button>
+            </div>
+            <div class="input-bar">
+              <input id="ws-chat-input" placeholder="Communicate naturally in English, Hindi, or Hinglish..." onkeydown="if(event.key==='Enter')sendMsg()" />
+              <button class="pill-btn" onclick="singleActivate()" title="Voice">🎙</button>
+              <button class="primary-btn" onclick="sendMsg()">↑</button>
+            </div>
+            ${voiceNotice ? `<div class="font-mono" style="font-size:11px;color:#fcd34d;margin-top:6px;">${voiceNotice}</div>` : ''}
+          </div>
+        `;
+      } else if (activePanel === "projects") {
+        const igpl = portfolioData?.featuredCaseStudy;
+        const brands = portfolioData?.brandsAndCollaborations || [];
+        body.innerHTML = igpl ? `
+          <div class="font-mono" style="font-size:10px;color:#a5b4fc;text-transform:uppercase;">Preserved Portfolio Data</div>
+          <h2 class="font-display" style="margin:4px 0 6px;font-size:20px;">${igpl.title}</h2>
+          <p style="font-size:12.5px;color:#94a3b8;margin:0 0 12px;">${igpl.subtitle}</p>
+          <div class="grid-cards">
+            ${igpl.franchiseAccounts.map(f => `
+              <a href="${f.instagramUrl}" target="_blank" rel="noopener" class="sub-card" style="text-decoration:none;color:inherit;display:flex;align-items:center;gap:10px;margin:0;">
+                <span class="font-mono" style="width:32px;height:32px;border-radius:8px;background:${f.color};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;flex-shrink:0;">${f.initials}</span>
+                <div><div style="font-size:12px;font-weight:600;">${f.name}</div><div class="font-mono" style="font-size:10px;color:#94a3b8;">${f.handle}</div></div>
+              </a>
+            `).join("")}
+          </div>
+          <h3 class="font-display" style="font-size:14px;margin:16px 0 8px;">Preserved Brands (${brands.length})</h3>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;">
+            ${brands.map(b => `
+              <div class="sub-card" style="margin:0;text-align:center;">
+                <img src="/${b.logo}" alt="${b.name}" style="width:36px;height:36px;object-fit:contain;margin-bottom:4px;" />
+                <div style="font-size:11px;">${b.name}</div>
+              </div>
+            `).join("")}
+          </div>
+        ` : `<div class="sub-card">Loading portfolio-data.json...</div>`;
+      } else if (activePanel === "tasks") {
+        body.innerHTML = `
+          <h2 class="font-display" style="margin:0 0 12px;font-size:18px;">Tasks (Session Preview)</h2>
+          ${tasks.map(t => `
+            <div class="sub-card" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;" onclick="tasks=tasks.map(x=>x.id===${t.id}?{...x,done:!x.done}:x);renderWorkspace();">
+              <div><div style="font-size:13px;text-decoration:${t.done ? 'line-through' : 'none'};color:${t.done ? '#64748b' : '#f1f5f9'};">${t.done ? '☑' : '☐'} ${t.title}</div><div style="font-size:11px;color:#94a3b8;margin-top:3px;">${t.project}</div></div>
+              <span class="font-mono" style="font-size:10px;color:#94a3b8;">${t.done ? 'CONFIRMED' : 'OPEN'}</span>
+            </div>
+          `).join("")}
+        `;
+      } else if (activePanel === "approvals") {
+        body.innerHTML = `
+          <h2 class="font-display" style="margin:0 0 12px;font-size:18px;">Pending Approvals (Preview)</h2>
+          ${approvals.map(a => `
+            <div class="sub-card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+              <div><div style="font-size:13px;">${a.title}</div><div style="font-size:11px;color:#94a3b8;">${a.ws}</div></div>
+              ${a.status === 'pending' ? `<div style="display:flex;gap:6px;"><button class="primary-btn" onclick="approvals=approvals.map(x=>x.id===${a.id}?{...x,status:'approved'}:x);renderWorkspace();">Approve</button><button class="pill-btn" onclick="approvals=approvals.map(x=>x.id===${a.id}?{...x,status:'revision'}:x);renderWorkspace();">Revision</button></div>` : `<span class="font-mono" style="font-size:10px;color:#a5b4fc;text-transform:uppercase;">${a.status}</span>`}
+            </div>
+          `).join("")}
+        `;
+      } else if (activePanel === "memory") {
+        body.innerHTML = `
+          <h2 class="font-display" style="margin:0 0 12px;font-size:18px;">AI Memory Control</h2>
+          ${memories.map(m => `
+            <div class="sub-card">
+              <div style="display:flex;justify-content:space-between;font-size:12px;"><strong style="color:#c7d2fe;">${m.title}</strong><span class="font-mono" style="font-size:10px;color:#94a3b8;">${m.cat} · ${m.status}</span></div>
+              <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">${m.text}</div>
+              <div class="font-mono" style="font-size:10px;color:#64748b;margin-top:4px;">Source: ${m.src}</div>
+            </div>
+          `).join("")}
+        `;
+      } else if (activePanel === "automation") {
+        body.innerHTML = `
+          <h2 class="font-display" style="margin:0 0 12px;font-size:18px;">Autonomy Levels (1–5)</h2>
+          ${[1,2,3,4,5].map(l => `
+            <button class="sub-card" style="width:100%;text-align:left;cursor:pointer;color:#e2e8f0;${autonomy===l ? 'border-color:rgba(129,140,248,0.6);background:rgba(79,70,229,0.16);' : ''}" onclick="autonomy=${l};renderWorkspace();">
+              Level ${l}: ${['Observe & inform','Analyze & recommend','Prepare actions for approval','Execute authorized workflows','Scoped recurring workflows + audit log'][l-1]}
+            </button>
+          `).join("")}
+        `;
+      } else if (activePanel === "settings") {
+        body.innerHTML = `
+          <h2 class="font-display" style="margin:0 0 10px;font-size:18px;">Test Living Core States</h2>
+          <p style="font-size:12px;color:#94a3b8;margin:0 0 12px;">Switch state and click Core (or press Esc) to observe the cosmic core animation.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${Object.keys(PALETTES).map(st => `<button class="pill-btn font-mono" style="text-transform:uppercase;font-size:11px;${coreState===st ? 'border-color:rgba(129,140,248,0.65);background:rgba(79,70,229,0.22);' : ''}" onclick="setState('${st}');renderWorkspace();">${st}</button>`).join("")}
+          </div>
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="sub-card">
+            <div class="font-mono" style="font-size:10px;color:#fcd34d;">PHASE 8+ · NOT ACTIVE IN MVP</div>
+            <h2 class="font-display" style="margin:6px 0;">Reports</h2>
+            <p style="font-size:12.5px;color:#94a3b8;margin:0;">No fabricated analytics are shown. Real reports populate once PostgreSQL, verified task logs, and platform APIs are connected.</p>
+          </div>
+        `;
+      }
+    }
+
+    fetch("/data/portfolio-data.json").then(r => r.json()).then(d => { portfolioData = d; }).catch(() => {});
+  </script>
+</body>
+</html>

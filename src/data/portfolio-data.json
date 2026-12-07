@@ -1,0 +1,214 @@
+{
+  "brand": {
+    "name": "JABZEN",
+    "tagline": "Creative Portfolio & Case Studies",
+    "email": "info@jabzen.com",
+    "location": "India (Open to Remote Work / Serving Globally)",
+    "socialLinks": {
+      "linkedin": "https://www.linkedin.com/company/110264236/",
+      "instagram": "https://www.instagram.com/jabzen.digital/",
+      "facebook": "https://www.facebook.com/share/18nExq4nbi/",
+      "x": "https://x.com/jabzen",
+      "youtube": "https://youtube.com/@jabzen_digitalgrowth?si=WuvoRP5fkmYw152f"
+    },
+    "assets": {
+      "logoMonogram": "assets/logo-monogram.png",
+      "logoFull": "assets/logo-full.png",
+      "jabzenLogo": "assets/jabzen-logo.png",
+      "jabzenLogoFull": "assets/jabzen-logo-full.png",
+      "favicon": "assets/favicon.png",
+      "heroStillLife": "assets/hero-still-life.png"
+    }
+  },
+  "capabilities": [
+    { "slug": "social-media", "label": "Social Media" },
+    { "slug": "brand-creative", "label": "Brand & Creative" },
+    { "slug": "reels-video", "label": "Reels & Video" },
+    { "slug": "graphic-design", "label": "Graphic Design" },
+    { "slug": "content-strategy", "label": "Content Strategy" },
+    { "slug": "digital-marketing", "label": "Digital Marketing" },
+    { "slug": "seo", "label": "SEO & AEO" }
+  ],
+  "brandsAndCollaborations": [
+    {
+      "name": "AM Green / IGPL",
+      "logo": "assets/client-amgreen.png"
+    },
+    {
+      "name": "Mumming Motherhood",
+      "logo": "assets/client-mummingmotherhood.jpg"
+    },
+    {
+      "name": "NXGN",
+      "logo": "assets/client-nxgn.png"
+    },
+    {
+      "name": "DigitalNavik",
+      "logo": "assets/client-digitalnavik.png"
+    },
+    {
+      "name": "deepreads",
+      "logo": "assets/client-deepreads.png"
+    },
+    {
+      "name": "Aman",
+      "logo": "assets/client-aman.jpg"
+    },
+    {
+      "name": "Gokul",
+      "logo": "assets/client-gokul.png"
+    },
+    {
+      "name": "Inkspire",
+      "logo": "assets/client-inkspire.png"
+    },
+    {
+      "name": "Pukhraj",
+      "logo": "assets/client-pukhraj.png"
+    },
+    {
+      "name": "Sachin",
+      "logo": "assets/client-sachin.jpg"
+    }
+  ],
+  "featuredCaseStudy": {
+    "slug": "igpl",
+    "title": "Indian Golf Premier League",
+    "subtitle": "Multi-brand social media management across the entire IGPL league — 11 franchise accounts, tournament campaigns, player branding, and unified league content strategy.",
+    "role": "Social Media Manager",
+    "organization": "IGPL / AM Green",
+    "platforms": ["Instagram", "LinkedIn", "X"],
+    "accountsManaged": "11 Franchises + League",
+    "quickFacts": {
+      "format": "Professional Golf League",
+      "backedBy": "AM Green",
+      "scale": "11 Franchise Accounts",
+      "platforms": "Multi-platform (Instagram, LinkedIn, X)",
+      "cadence": "Season-based Campaign Strategy"
+    },
+    "overview": [
+      "The Indian Golf Premier League (IGPL) is India's flagship professional golf tournament series, reimagining competitive championship golf through an exhilarating, city-based franchise format backed by AM Green. Designed to bring world-class golf to a diverse, modern sporting audience, the league brings together seasoned tour veterans, rising talent, and celebrity sports icons across premier stadium championship courses with high-production event packaging.",
+      "As Social Media Manager, I directed the overarching digital presence and multi-brand content operations across the league ecosystem. This encompassed coordinating 11 city-based franchises alongside the central league hub, formulating distinct visual personalities for each team, executing high-velocity tournament promotional rollouts, delivering live score coverage, and building personal player branding to foster loyal fan communities nationwide."
+    ],
+    "responsibilities": [
+      {
+        "number": "01",
+        "title": "Social Media Content Coordination",
+        "description": "Directed multi-channel publishing workflows across all 11 franchise handles and the main league hub. Maintained synchronized messaging, strict publication timing, and high creative standards across all channels."
+      },
+      {
+        "number": "02",
+        "title": "Content Calendar Planning",
+        "description": "Built structured weekly and monthly editorial calendars mapping pre-season build-up and match-day peaks. Strategized thematic content pillars to sustain fan engagement between match days and across tournament phases."
+      },
+      {
+        "number": "03",
+        "title": "Tournament Promotional Campaigns",
+        "description": "Conceptualized and executed comprehensive promotional campaigns driving on-ground ticket sales and digital viewership. Created anticipation spikes with teaser countdowns, roster announcements, and sponsor integration rollouts."
+      },
+      {
+        "number": "04",
+        "title": "Franchise Branding & Creative Direction",
+        "description": "Developed unique visual aesthetics, color applications, and graphic guidelines for each city franchise. Balanced localized team pride and individuality with overarching IGPL league brand harmony."
+      },
+      {
+        "number": "05",
+        "title": "Player Introduction & Personal Branding",
+        "description": "Produced dynamic athlete spotlight cards, biographical storytelling reels, and statistical achievement showcases. Enhanced player visibility and humanized competitors to forge meaningful connections with golf enthusiasts."
+      },
+      {
+        "number": "06",
+        "title": "Content Formats: Reels, Carousels, Static, Stories",
+        "description": "Engineered format-tailored creative assets optimized for Instagram, LinkedIn, and X algorithms. Blended viral short-form video reels, multi-slide educational carousels, striking statics, and real-time stories."
+      },
+      {
+        "number": "07",
+        "title": "Score Updates & Live Event Coverage",
+        "description": "Managed real-time digital newsroom operations delivering instant hole-by-hole leaderboards and highlight moments. Deployed graphic victory cards, round summaries, and live match sentiment instantly as action unfolded."
+      },
+      {
+        "number": "08",
+        "title": "Creative Production Coordination",
+        "description": "Liaised with course photographers, video editors, and motion designers for high-speed creative asset turnaround. Ensured color grading, typography standards, and sponsor logo alignments complied with league specifications."
+      },
+      {
+        "number": "09",
+        "title": "Multi-Platform Publishing Coordination",
+        "description": "Tailored voice and asset sizing specifically for visual fan culture on Instagram, executive messaging on LinkedIn, and real-time commentary on X. Maximized cross-platform reach and community interactions throughout the competitive cycle."
+      }
+    ],
+    "franchiseAccounts": [
+      { "name": "IGPL Official", "initials": "IG", "color": "#0a2342", "handle": "@official.igpl", "instagramUrl": "https://www.instagram.com/official.igpl/" },
+      { "name": "Mumbai Garudas", "initials": "MG", "color": "#003366", "handle": "@atrimumbai.garudasgc", "instagramUrl": "https://www.instagram.com/atrimumbai.garudasgc/" },
+      { "name": "Goa Eagles", "initials": "GE", "color": "#006644", "handle": "@goaeaglesgc", "instagramUrl": "https://www.instagram.com/goaeaglesgc/" },
+      { "name": "Kolkata Tigers", "initials": "KT", "color": "#cc6600", "handle": "@kolkatatigersgc", "instagramUrl": "https://www.instagram.com/kolkatatigersgc/" },
+      { "name": "Bengaluru Stallions", "initials": "BS", "color": "#990000", "handle": "@bengalurustallions.gc", "instagramUrl": "https://www.instagram.com/bengalurustallions.gc/" },
+      { "name": "Vizag Dolphins", "initials": "VD", "color": "#006699", "handle": "@vizagdolphins.gc", "instagramUrl": "https://www.instagram.com/vizagdolphins.gc/" },
+      { "name": "Gurugram Tuskers", "initials": "GT", "color": "#4a1942", "handle": "@gurugramtuskersgc", "instagramUrl": "https://www.instagram.com/gurugramtuskersgc/" },
+      { "name": "Punjab Raptors", "initials": "PR", "color": "#cc0033", "handle": "@punjabraptorsgc", "instagramUrl": "https://www.instagram.com/punjabraptorsgc/" },
+      { "name": "Hyderabad Firebirds", "initials": "HF", "color": "#cc3300", "handle": "@hyderabad.firebirds.igpl", "instagramUrl": "https://www.instagram.com/hyderabad.firebirds.igpl/" },
+      { "name": "Delhi Blue Bulls", "initials": "DB", "color": "#003399", "handle": "@delhibluebullsgc", "instagramUrl": "https://www.instagram.com/delhibluebullsgc/" },
+      { "name": "Chennai Lions", "initials": "CL", "color": "#cc9900", "handle": "@chennailionsgc", "instagramUrl": "https://www.instagram.com/chennailionsgc/" }
+    ],
+    "contentFormats": [
+      {
+        "title": "Reels & Video",
+        "description": "High-adrenaline tournament highlights, dramatic swing slowdowns, dynamic player introductions, and match day hype reels engineered for algorithmic reach and virality."
+      },
+      {
+        "title": "Carousel Posts",
+        "description": "In-depth player statistics, detailed franchise team profiles, tournament bracket breakdowns, and rules explanations designed for high saves and swipe-through engagement."
+      },
+      {
+        "title": "Static Posts",
+        "description": "Bold graphic score announcements, fixtures schedules, event countdown promos, and bespoke franchise brand identity posters celebrating team colors."
+      },
+      {
+        "title": "Instagram Stories",
+        "description": "Real-time on-course updates, interactive fan polls, quiz games, hole-by-hole countdowns, and behind-the-scenes glimpses from the fairway and locker rooms."
+      },
+      {
+        "title": "Player Branding",
+        "description": "Athlete spotlight stories, rookie introductions, milestone celebrations, and personalized social creative packages that elevate competitors into recognizable sport icons."
+      },
+      {
+        "title": "Tournament Campaigns",
+        "description": "360-degree event marketing spanning pre-event ticket buzz, live championship broadcast coverage, and post-event highlight reels with sponsor partner showcases."
+      }
+    ]
+  },
+  "featuredSocialCampaignEmbeds": [
+    "https://www.instagram.com/p/Da5hLzTAbW0/embed/",
+    "https://www.instagram.com/p/DZIWPfaBng9/embed/",
+    "https://www.instagram.com/p/DYm5UOpk0GV/embed/",
+    "https://www.instagram.com/p/Dak-0XHAeEM/embed/",
+    "https://www.instagram.com/p/DY4OYCeBd4r/embed/",
+    "https://www.instagram.com/p/DYfCXmYk85H/embed/",
+    "https://www.instagram.com/p/DXL5WCJk_y6/embed/",
+    "https://www.instagram.com/p/Dank5Y0vWo6/embed/",
+    "https://www.instagram.com/p/Da0UKr0j67I/embed/",
+    "https://www.instagram.com/reel/DZCtWb8BNYP/embed/",
+    "https://www.instagram.com/reel/DZxM1xozN8F/embed/",
+    "https://www.instagram.com/p/DX92kuON84n/embed/",
+    "https://www.instagram.com/p/DWHpCAnlkGA/embed/",
+    "https://www.instagram.com/p/DV_n89hEhvm/embed/"
+  ],
+  "creativeVisualAssets": [
+    "assets/creative-cream.jpg",
+    "assets/creative-green.jpg",
+    "assets/creative-purple.jpg",
+    "assets/influencer-creator.jpg",
+    "assets/instagram-influencer.jpg"
+  ],
+  "firestorePortfolioDatabase": {
+    "collection": "projects",
+    "firebaseConfig": {
+      "apiKey": "AIzaSyBcIssLEiimq-t9PgvcqWKRtSNCAKZcS-Y",
+      "authDomain": "jabzen-e13ff.firebaseapp.com",
+      "projectId": "jabzen-e13ff",
+      "storageBucket": "jabzen-e13ff.firebasestorage.app",
+      "messagingSenderId": "966829347484",
+      "appId": "1:966829347484:web:bf7accd5d9370efa601359"
+    }
+  }
+}

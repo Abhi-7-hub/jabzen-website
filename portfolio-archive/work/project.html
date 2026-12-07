@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project | JABZEN Portfolio</title>
+  <meta name="description" content="View project details, work samples, and creative execution.">
+  <link rel="canonical" href="https://jabzen.com/work/project">
+  <meta property="og:title" content="Project | JABZEN Portfolio">
+  <meta property="og:description" content="View project details, work samples, and creative execution.">
+  <meta property="og:type" content="article">
+  <meta property="og:image" content="../assets/hero-still-life.png">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="icon" href="../assets/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="../styles.min.css?v=202607231642">
+</head>
+<body class="page-work page-work-detail">
+  <div class="scroll-progress-container"><div class="scroll-progress-bar" id="scrollBar"></div></div>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- Header -->
+  <header class="site-header" id="site-header">
+    <nav class="nav" aria-label="Main navigation">
+      <a class="brand" href="../" aria-label="JABZEN home">
+        <img src="../assets/logo-monogram.png?v=202607231642" alt="JABZEN Logo" class="brand-logo-img" style="width: 52px; height: 52px; object-fit: contain;">
+        <span class="brand-text">JABZEN<small>Creative Portfolio</small></span>
+      </a>
+      <div class="nav-links" data-nav-links>
+        <a href="../portfolio" class="nav-normal-link active">Portfolio</a>
+        <a href="../about" class="nav-normal-link">About</a>
+        <a href="../contact" class="nav-normal-link">Contact</a>
+        <a href="../blog" class="nav-normal-link">Blog</a>
+      </div>
+      <div class="nav-actions">
+        <a href="../portfolio" class="btn btn-outline" style="font-size: 0.85rem; padding: 0.45rem 1rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.4rem;">
+          &larr; All Work
+        </a>
+        <a class="btn btn-primary header-cta-btn" href="../contact">Contact</a>
+        <button class="menu-toggle" type="button" data-menu-toggle aria-label="Open menu" aria-expanded="false">&equiv;</button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+
+    <!-- Breadcrumb -->
+    <div class="work-breadcrumb">
+      <div class="container">
+        <a href="../portfolio">&larr; Portfolio</a> / <span id="project-breadcrumb">Project</span>
+      </div>
+    </div>
+
+    <!-- 1. Loading State -->
+    <div id="project-loading" style="text-align: center; padding: 10rem 2rem;">
+      <i class="fa-solid fa-circle-notch fa-spin" style="font-size: 2.5rem; color: var(--brand-primary); margin-bottom: 1.25rem;"></i>
+      <p style="font-size: 1.1rem; color: var(--text-secondary); font-family: var(--font-body);">Loading project...</p>
+    </div>
+
+    <!-- 2. Project Content (populated by JS) -->
+    <div id="project-content" style="display: none;">
+
+      <!-- a. Work Hero Section -->
+      <section class="work-hero section">
+        <div class="container">
+          <span id="project-category" class="work-hero-eyebrow"></span>
+          <h1 id="project-title" class="work-hero-title"></h1>
+          <p id="project-short-desc" class="work-hero-subtitle"></p>
+          <div class="work-meta-row">
+            <div class="work-meta-item">
+              <label>My Role</label>
+              <span id="project-role"></span>
+            </div>
+            <div class="work-meta-item">
+              <label>Client / Brand</label>
+              <span id="project-client"></span>
+            </div>
+            <div class="work-meta-item" id="project-date-wrap">
+              <label>Year</label>
+              <span id="project-date"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- b. Cover Image -->
+      <div id="project-cover-wrap" style="display: none; padding: 0 2rem 4rem;">
+        <div class="container">
+          <img id="project-cover-img" alt="Project Cover" style="width: 100%; border-radius: 14px; max-height: 500px; object-fit: cover; box-shadow: 0 10px 30px rgba(0,0,0,0.06); display: block;">
+        </div>
+      </div>
+
+      <!-- c. Description Section -->
+      <section class="igpl-section secondary-bg" aria-labelledby="project-desc-heading">
+        <div class="container">
+          <span class="eyebrow">About This Project</span>
+          <div id="project-detail-desc" style="color: var(--text-secondary); line-height: 1.8; max-width: 720px; font-size: 1.05rem; margin-top: 1rem;"></div>
+        </div>
+      </section>
+
+      <!-- d. Responsibilities Section -->
+      <section id="project-resp-section" style="display: none;" class="igpl-section" aria-labelledby="project-resp-heading">
+        <div class="container">
+          <span class="eyebrow">What I Did</span>
+          <h2 id="project-resp-heading" class="igpl-section-title">My Responsibilities</h2>
+          <ul id="project-responsibilities" class="igpl-responsibilities"></ul>
+        </div>
+      </section>
+
+      <!-- e. Gallery Section -->
+      <section id="project-gallery-section" style="display: none;" class="igpl-section secondary-bg" aria-labelledby="project-gallery-heading">
+        <div class="container">
+          <span class="eyebrow">Work Samples</span>
+          <h2 id="project-gallery-heading" class="igpl-section-title">Gallery</h2>
+          <div id="project-gallery" class="igpl-gallery-grid"></div>
+        </div>
+      </section>
+
+      <!-- f. Videos Section -->
+      <section id="project-videos-section" style="display: none;" class="igpl-section" aria-labelledby="project-videos-heading">
+        <div class="container">
+          <span class="eyebrow">Video Work</span>
+          <h2 id="project-videos-heading" class="igpl-section-title">Videos &amp; Reels</h2>
+          <div id="project-videos" style="display: flex; flex-direction: column; gap: 1.5rem; margin-top: 2rem;"></div>
+        </div>
+      </section>
+
+      <!-- g. Social Links Section -->
+      <section id="project-social-section" style="display: none;" class="igpl-section secondary-bg" aria-labelledby="project-social-heading">
+        <div class="container">
+          <span class="eyebrow">View Live Work</span>
+          <h2 id="project-social-heading" class="igpl-section-title">On Social Media</h2>
+          <div id="project-social-links" style="display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1.5rem;"></div>
+        </div>
+      </section>
+
+      <!-- h. Back CTA -->
+      <div style="text-align: center; padding: 4rem 2rem; border-top: 1px solid var(--border-color);">
+        <div class="container">
+          <a class="btn btn-outline" href="../portfolio">&larr; View All Work</a>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 3. Not Found State -->
+    <div id="project-not-found" style="display: none; text-align: center; padding: 10rem 2rem;">
+      <div class="container" style="max-width: 560px; margin: 0 auto;">
+        <h2 style="font-family: var(--font-heading); font-size: 2.2rem; color: var(--text-primary); margin-bottom: 0.75rem; font-weight: 400;">Project Not Found</h2>
+        <p style="color: var(--text-secondary); font-size: 1.05rem; margin-bottom: 2rem; line-height: 1.7;">This project doesn't exist or may have been removed.</p>
+        <a class="btn btn-primary" href="../portfolio">&larr; View All Work</a>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Floating social FAB menu bottom right -->
+  <div class="social-fab-container" data-social-fab>
+    <div class="social-links-expand">
+      <a href="https://www.linkedin.com/company/110264236/" target="_blank" rel="noopener noreferrer" class="fab-btn linkedin" aria-label="LinkedIn">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.779-1.75-1.75s.784-1.75 1.75-1.75 1.75.779 1.75 1.75-.784 1.75-1.75 1.75zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
+      </a>
+      <a href="https://www.instagram.com/jabzen.digital/" target="_blank" rel="noopener noreferrer" class="fab-btn instagram" aria-label="Instagram">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>
+      </a>
+      <a href="https://www.facebook.com/share/18nExq4nbi/" target="_blank" rel="noopener noreferrer" class="fab-btn facebook" aria-label="Facebook">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M9 8h-3v4h3v12h5v-12h3.642l.358-4h-4v-1.667c0-.955.192-1.333 1.115-1.333h2.885v-5h-3.808c-3.596 0-5.192 1.583-5.192 4.615v3.385z"/></svg>
+      </a>
+      <a href="https://x.com/jabzen" target="_blank" rel="noopener noreferrer" class="fab-btn twitter" aria-label="Twitter/X">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+      </a>
+      <a href="https://youtube.com/@jabzen_digitalgrowth?si=WuvoRP5fkmYw152f" target="_blank" rel="noopener noreferrer" class="fab-btn youtube" aria-label="YouTube">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M23.498 6.163a3.003 3.003 0 0 0-2.11-2.11C19.517 3.545 12 3.545 12 3.545s-7.517 0-9.388.507a3.003 3.003 0 0 0-2.11 2.11C0 8.033 0 12 0 12s0 3.967.502 5.837a3.003 3.003 0 0 0 2.11 2.11c1.871.507 9.388.507 9.388.507s7.517 0 9.388-.507a3.003 3.003 0 0 0 2.11-2.11C24 15.967 24 12 24 12s0-3.967-.502-5.837zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
+      </a>
+    </div>
+    <a href="../contact" class="fab-main-trigger" aria-label="Contact JABZEN">
+      <svg class="icon-svg" viewBox="0 0 24 24" width="28" height="28" fill="currentColor">
+        <path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/>
+      </svg>
+    </a>
+  </div>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="../" aria-label="JABZEN home">
+            <img src="../assets/logo-monogram.png?v=202607231642" alt="JABZEN Logo" class="brand-logo-img" style="width: 52px; height: 52px; object-fit: contain;">
+            <span class="brand-text">JABZEN<small>Creative Portfolio</small></span>
+          </a>
+          <p>Social Media &middot; Brand &middot; Portfolio</p>
+        </div>
+        <div class="footer-col">
+          <h3>Work</h3>
+          <ul>
+            <li><a href="../work/igpl">IGPL Case Study</a></li>
+            <li><a href="../portfolio">All Projects</a></li>
+            <li><a href="../about">About</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Skills</h3>
+          <ul>
+            <li><a href="../portfolio?filter=social-media">Social Media</a></li>
+            <li><a href="../portfolio?filter=brand-creative">Brand &amp; Creative</a></li>
+            <li><a href="../portfolio?filter=seo">SEO</a></li>
+            <li><a href="../blog">Blog</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Contact</h3>
+          <ul>
+            <li><a href="mailto:info@jabzen.com">info@jabzen.com</a></li>
+            <li><a href="../contact">Get In Touch</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2026 JABZEN. All rights reserved. &bull; <a href="../sitemap" style="color: var(--text-secondary); text-decoration: none; font-weight: 600;">Sitemap</a></span>
+        <span>India &bull; Open to Remote Work</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../main.min.js?v=202607231642" defer></script>
+  <script type="module" src="../portfolio.js"></script>
+</body>
+</html>
