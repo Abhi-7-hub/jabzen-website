@@ -257,34 +257,36 @@ export function JabzenUniverse() {
         {...({ closedby: "any" } as Record<string, string>)}
         className="p-4 m-auto max-w-sm w-full"
       >
-        <div className="glass-surface rounded-2xl p-5 space-y-3 text-center">
-          <h1 id="mic-consent-title" className="text-sm font-medium text-slate-100">
-            Enable Voice Interaction?
-          </h1>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            JABZEN never activates your microphone without explicit permission.
-          </p>
-          <div className="flex items-center justify-center gap-2 pt-1">
-            <button
-              type="button"
-              autoFocus
-              onClick={handleGrantMic}
-              className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-1.5 text-xs font-medium text-white transition-colors"
-            >
-              Allow Voice
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMicConsentOpen(false);
-                setWorkspaceOpen(true);
-              }}
-              className="rounded-xl border border-slate-700 px-4 py-1.5 text-xs text-slate-300 hover:border-slate-600 transition-colors"
-            >
-              Open Workspace
-            </button>
+        {micConsentOpen && (
+          <div className="glass-surface rounded-2xl p-5 space-y-3 text-center">
+            <h1 id="mic-consent-title" className="text-sm font-medium text-slate-100">
+              Enable Voice Interaction?
+            </h1>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              JABZEN never activates your microphone without explicit permission.
+            </p>
+            <div className="flex items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                autoFocus
+                onClick={handleGrantMic}
+                className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-1.5 text-xs font-medium text-white transition-colors"
+              >
+                Allow Voice
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMicConsentOpen(false);
+                  setWorkspaceOpen(true);
+                }}
+                className="rounded-xl border border-slate-700 px-4 py-1.5 text-xs text-slate-300 hover:border-slate-600 transition-colors"
+              >
+                Open Workspace
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </dialog>
 
       {/* Progressive Workspace (Hidden until Double Click) */}

@@ -159,6 +159,7 @@ export function JabzenWorkspace({
       {...({ closedby: "any" } as Record<string, string>)}
       className="workspace-dialog w-full max-w-4xl p-3 sm:p-6 m-auto"
     >
+      {open && (
       <div className="glass-surface w-full h-[88dvh] max-h-[800px] rounded-3xl flex flex-col overflow-hidden shadow-2xl">
         {/* Minimal Workspace Top Bar */}
         <header className="px-4 sm:px-6 h-14 border-b border-slate-800/70 flex items-center justify-between gap-3 shrink-0">
@@ -560,6 +561,7 @@ export function JabzenWorkspace({
           )}
         </div>
       </div>
+      )}
     </dialog>
   );
 }
