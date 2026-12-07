@@ -64,8 +64,8 @@ export function JabzenUniverse() {
     if (!workspaceOpen || aiConfigured !== null) return;
     fetch("/api/health")
       .then((res) => res.json())
-      .then((data: { connections?: { aiProvider?: string } }) => {
-        setAiConfigured(data?.connections?.aiProvider === "configured");
+      .then((data: { connections?: { aiProviderConfigured?: boolean } }) => {
+        setAiConfigured(Boolean(data?.connections?.aiProviderConfigured));
       })
       .catch(() => {
         setAiConfigured(false);
@@ -116,6 +116,9 @@ export function JabzenUniverse() {
         });
         const data = (await response.json()) as {
           configured?: boolean;
+          reply?: string;
+          provider?: string;
+          model?: string;
           message?: string;
           error?: string;
         };
@@ -127,10 +130,11 @@ export function JabzenUniverse() {
             id: `sys-${Date.now()}`,
             role: "assistant",
             content:
+              data.reply ||
               data.message ||
               data.error ||
               `Server responded with HTTP ${response.status}.`,
-            timestamp: response.ok ? "Server" : "System Notice",
+            timestamp: data.reply && data.provider ? `${data.provider}` : "System Notice",
           },
         ]);
         setCoreState(response.ok ? "completed" : "attention");

@@ -1,32 +1,26 @@
-# JABZEN AI — Security & Privacy Architecture
+# JABZEN AI — Security & Privacy Architecture (Updated Phase 4)
 
-## 1. Security Foundation
+## 1. Database-Level Isolation (Supabase RLS)
 
-Security, privacy, and tenant isolation are built into the foundation from Phase 1 onward—not bolted on later.
-
----
-
-## 2. Core Controls
-
-| Domain | Architecture & Enforcement |
-| :--- | :--- |
-| **Authentication** | Auth.js (NextAuth v5) with HTTP-only `Secure`, `SameSite=Lax` encrypted session cookies, Passkeys/Magic Link/OAuth, and short-lived session rotation. Minimal homepage never bypasses auth gates for private workspaces. |
-| **Multi-Tenant Isolation** | Every database table carrying user/org data (`Workspace`, `Project`, `Task`, `AiMemory`, `Approval`, `AuditLog`) includes `tenantId`. All Prisma queries execute through a tenant-scoped repository helper—zero unscoped raw reads. |
-| **RBAC & Least Privilege** | Roles (`OWNER`, `ADMIN`, `MANAGER`, `MEMBER`, `CLIENT_APPROVER`) checked server-side on every API route and server action. Personal workspaces are strictly isolated from Organization/Team workspaces. |
-| **API & Credential Hygiene** | LLM keys (`OPENAI_API_KEY`, `GEMINI_API_KEY`), DB URLs, and OAuth client secrets remain strictly server-side (`process.env`). Never prefixed with `NEXT_PUBLIC_`. Integration OAuth tokens encrypted at rest (AES-256-GCM envelope encryption). |
-| **Voice & Sensor Privacy** | Microphone access requires explicit user gesture (Single Click) + browser permission prompt. No continuous background recording, no hidden audio capture, and clear visual `Listening` state whenever mic is active. |
-| **Consent-Based Memory** | Users can inspect, edit, confirm, export (JSON), and hard-delete any memory record. Sensitive/PII categories require explicit confirmation before long-term retention. |
-| **Prompt Injection Defense** | Strict separation between system instructions, verified tool schemas (Zod-validated), and untrusted external content (emails, client comments, web pages). External text is wrapped as data and never granted autonomous Level 4–5 tool execution without human approval. |
-| **Human-in-the-Loop Gates** | External communications (emails, social publishing), financial actions, destructive deletions, and permission changes require explicit user confirmation regardless of autonomy settings. |
-| **Rate Limiting & Abuse Control** | Per-IP and per-tenant token/request sliding-window rate limiting on `/api/ai/*`, voice endpoints, and auth routes. |
-| **Auditability & Recovery** | Immutable `AuditLog` entries for every AI tool call, approval decision, integration token grant/revocation, and memory mutation, paired with automated daily PostgreSQL backups. |
-| **Transport & Storage Encryption** | TLS 1.3 in transit; AES-256 encryption at rest for PostgreSQL, object storage (S3/R2), and backup snapshots. |
+- **Every tenant table** (`profiles`, `organizations`, `workspaces`, `workspace_memberships`, `conversations`, `conversation_messages`, `projects`, `tasks`, `goals`, `daily_routines`, `relationships`, `memory_records`, `consent_records`, `integration_permissions`, `audit_logs`) enforces `ENABLE ROW LEVEL SECURITY`.
+- Helper functions (`public.is_workspace_member(ws_id)` and `public.has_workspace_role(ws_id, allowed_roles)`) evaluate `auth.uid()` inside PostgreSQL so cross-tenant reads/writes are rejected at the database engine layer even if application logic has a bug.
+- Personal memories (`visibility = 'private'`) are readable **only** when `owner_id = auth.uid()`.
+- Server routes verify sessions via `supabase.auth.getUser()` (server-checked JWT), never trusting unverified client tokens.
 
 ---
 
-## 3. Minimal Homepage Security Boundary
+## 2. Secret & Credential Hygiene
 
-Because the default homepage is visually silent:
-- **Unauthenticated visitor:** Sees only the galaxy environment + core; interacting beyond public intro prompts an unobtrusive, clean auth modal inside the workspace transition without cluttering the cosmic canvas.
-- **Authenticated user:** Transitions straight from the core into their isolated Personal or Authorized Team workspace.
-- **Zero data leakage:** No private tasks, memory, emails, or client names are embedded in public SSR HTML payloads when unauthenticated.
+- `.env`, `.env.local`, and `.env.*.local` are excluded from Git in `.gitignore` and blocked from HTTP access in `.htaccess`.
+- Only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (explicitly designed for browser RLS clients) use `NEXT_PUBLIC_`.
+- `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, and OAuth tokens are strictly server-only (`process.env`).
+- Never paste secrets into chat prompts or commit real keys into `.env.example` or `portfolio-data.json`.
+
+---
+
+## 3. Dependency & Vulnerability Audit Status (Phase 4)
+
+- **Resolved:** Upgraded `eslint` from `8.57.1` to `9.x` (`eslint.config.mjs` flat config) without breaking Next.js 15, eliminating all **5** dev-only `glob`/`rimraf`/`flat-cache`/`eslint` moderate advisories (`npm audit` dropped from 7 -> 2 advisories).
+- **Remaining (Documented Mitigation):** 2 advisories (`1 moderate` on `next`, `1 high` on bundled `postcss <=8.5.22`) originate inside `next@15.5.29`'s internal `postcss` copy; upstream remediation requires a breaking major upgrade to `next@16.5.1`.
+  - **Exploitability Assessment:** Very low in current JABZEN AI architecture—PostCSS runs strictly at build time on developer-authored CSS (`globals.css` + Tailwind), never parsing untrusted user CSS strings at runtime.
+  - **Mitigation Plan:** Evaluate upgrading to Next.js 16 on an isolated test branch once ecosystem dependencies stabilize, prior to commercial SaaS launch (Phase 13).

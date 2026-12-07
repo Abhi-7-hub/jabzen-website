@@ -4,8 +4,8 @@ DirectoryIndex index.html
 RewriteEngine On
 
 # Protect internal source, architecture docs, archive, IDE, and config files on shared hosting
-RewriteRule ^(src|docs|portfolio-archive|preview|node_modules|\.next|\.git|\.vscode)/ - [F,L]
-RewriteRule ^(package\.json|package-lock\.json|tsconfig\.json|next\.config\.ts|tailwind\.config\.ts|postcss\.config\.mjs|next-env\.d\.ts|\.env.*|\.eslintrc\.json|\.eslintignore|\.gitignore)$ - [F,L]
+RewriteRule ^(src|docs|portfolio-archive|preview|supabase|node_modules|\.next|\.git|\.vscode)/ - [F,L]
+RewriteRule ^(package\.json|package-lock\.json|tsconfig\.json|next\.config\.ts|tailwind\.config\.ts|postcss\.config\.mjs|eslint\.config\.mjs|next-env\.d\.ts|\.env.*|\.gitignore)$ - [F,L]
 
 # Map public assets cleanly when served from repository root on Hostinger
 RewriteCond %{REQUEST_URI} !^/public/

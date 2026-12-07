@@ -1,112 +1,64 @@
-# JABZEN AI — System Architecture
+# JABZEN AI — System Architecture (Updated Phase 4)
 
-## 1. High-Level Architectural Paradigm
+## 1. Free-First Unified Infrastructure
 
-JABZEN AI uses a **provider-independent, multi-tenant, modular monolith** built on **Next.js (App Router) + TypeScript**, designed to run leanly for a single user initially while cleanly scaling into isolated organizations and background worker pipelines.
+To maximize security and keep development cost at **₹0**, JABZEN AI consolidates **Managed PostgreSQL**, **`pgvector` semantic storage**, **Authentication**, and **Database-Level Row-Level Security (RLS)** into a single **Supabase Free Tier** stack (`@supabase/supabase-js` + `@supabase/ssr`) rather than running separate Auth.js + Prisma + Redis infrastructure during early phases.
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                         CLIENT EXPERIENCE LAYER                         │
-│  [Galaxy Canvas / WebGL + Fallback]  <-->  [Living AI Core Controller]  │
-│               │ Double-click / Expand (State Preserved)                 │
-│               ▼                                                         │
-│  [Progressive Workspace Shell: AI Conversation + Contextual Panels]     │
-│  (Voice I/O · Tasks · Projects · Content · Approvals · Memory · Tools)  │
+│  [Galaxy Canvas] <──> [Living AI Core (9 States)]                       │
+│         │ Double-Click / Shift+Enter (Native <dialog> Modal)            │
+│         ▼                                                               │
+│  [Minimal Progressive Workspace: Conversation + Contextual Modules]       │
 └────────────────────────────────────┬────────────────────────────────────┘
-                                     │ HTTPS / Server Actions / SSE
+                                     │ HTTPS + HTTP-only Session Cookies
 ┌────────────────────────────────────▼────────────────────────────────────┐
-│                    API GATEWAY & SECURITY BOUNDARY                      │
-│   Auth.js Session · Tenant Isolation · RBAC Policy · Rate Limiter       │
-└────────────────────────────────────┬────────────────────────────────────┘
-                                     │
-┌────────────────────────────────────▼────────────────────────────────────┐
-│                   COGNITIVE INTELLIGENCE ENGINE (SERVER)                │
-│                                                                         │
-│  ┌──────────────────┐   ┌──────────────────┐   ┌─────────────────────┐  │
-│  │ AI Orchestrator  │──▶│  Context Engine  │──▶│  Reasoning Engine   │  │
-│  └────────┬─────────┘   └──────────────────┘   └──────────┬──────────┘  │
-│           │                                               │             │
-│  ┌────────▼─────────┐   ┌──────────────────┐   ┌──────────▼──────────┐  │
-│  │  Memory Engine   │   │ Behavioural &    │   │ Questioning &       │  │
-│  │ (12 Categories)  │   │ Personalization  │   │ Clarification Eng.  │  │
-│  └──────────────────┘   └──────────────────┘   └─────────────────────┘  │
-│                                                                         │
-│  ┌──────────────────┐   ┌──────────────────┐   ┌─────────────────────┐  │
-│  │ Planning Engine  │──▶│ Execution Engine │──▶│ Verification Engine │  │
-│  └──────────────────┘   │ (Autonomy L1–L5) │   └──────────┬──────────┘  │
-│                         └────────┬─────────┘              │             │
-│  ┌──────────────────┐            │             ┌──────────▼──────────┐  │
-│  │ Proactive Monitor│◀───────────┴─────────────│ Feedback & Learning │  │
-│  └──────────────────┘                          └─────────────────────┘  │
-└────────────────────────────────────┬────────────────────────────────────┘
-                                     │
-┌────────────────────────────────────▼────────────────────────────────────┐
-│                     DATA, MEMORY & INTEGRATION LAYER                    │
-│  PostgreSQL + pgvector (Prisma) · S3/R2 Media · Redis/BullMQ Jobs       │
-│  Provider-Agnostic LLM Adapter (OpenAI / Gemini / Anthropic / Local)    │
-│  OAuth Integrations (Google Workspace · Social APIs · Webhooks)         │
-└─────────────────────────────────────────────────────────────────────────┘
+│                NEXT.JS APP ROUTER & SECURITY BOUNDARY                   │
+│  /api/health · /api/auth/session · /auth/callback · /api/ai/chat        │
+│  Zod Validation · Sliding-Window Rate Limiter · AbortController Timeout │
+└──────────────┬──────────────────────────────────────────┬───────────────┘
+               │                                          │
+               ▼                                          ▼
+┌──────────────────────────────┐        ┌─────────────────────────────────┐
+│ SUPABASE POSTGRES + AUTH     │        │ PROVIDER-INDEPENDENT AI ADAPTER │
+│ • Auth (Magic Link / OAuth)  │        │ • Gemini API (Free Cloud Tier)  │
+│ • RLS Tenant Isolation       │        │ • Ollama (Local M1 Fallback)    │
+│ • 13 Memory Scopes + pgvector│        │ • OpenAI-Compatible API         │
+│ • Audit Logs & Consent       │        │ • Honest 503 if unconfigured    │
+└──────────────────────────────┘        └─────────────────────────────────┘
 ```
 
 ---
 
-## 2. Core Cognitive Modules (13 Engines)
+## 2. Multi-Tenant & Personal Digital Twin Data Model
 
-| Engine | Responsibility |
-| :--- | :--- |
-| **AI Orchestrator** | Routes user voice/text turns through the 8-step cycle (`Observe → Understand → Analyze → Question → Plan → Execute → Verify → Remember`) and emits real core states. |
-| **Context Engine** | Assembles scoped workspace state (active project, open tasks, pending approvals, user role, language preference: EN/HI/Hinglish). |
-| **Reasoning Engine** | Provider-agnostic LLM adapter executing structured reasoning without locking into one vendor. |
-| **Memory Engine** | Stores and retrieves 12 structured memory categories with metadata (`source`, `timestamp`, `ownership`, `confidence`, `permissions`, `retention`, `confirmationStatus`). |
-| **Behavioural Personalization Engine** | Adapts tone, brevity, language mix (EN/HI/Hinglish), and routine cadence from confirmed user preferences and feedback. |
-| **Proactive Monitoring Engine** | Scheduled jobs scanning authorized project/task graphs for overdue items, missing owners, silent projects, and pending approvals. |
-| **Questioning & Clarification Engine** | Evaluates root causes before asking; routes concise questions to the right authorized owner; suppresses duplicate nags. |
-| **Decision Support Engine** | Evaluates options, risks, and trade-offs with explicit confidence and missing-data flags. |
-| **Planning Engine** | Breaks high-level objectives into verifiable tasks, owners, dependencies, and deadlines. |
-| **Task Execution Engine** | Runs permission-gated tool calls across Autonomy Levels 1–5. |
-| **Verification Engine** | Confirms external API responses, DB writes, or human sign-offs before reporting completion. |
-| **Feedback & Learning Engine** | Captures explicit corrections ("don't do X", "remember Y") to refine memory confidence and preferences. |
-| **Permission & Security Engine** | Enforces tenant boundaries, RBAC, autonomy level gates, and prompt-injection guards before any tool runs. |
+Defined in `supabase/migrations/0001_phase4_foundation.sql`:
+- **Identity & Workspaces:** `profiles` → `workspaces` (`personal` | `professional`) → `organizations` → `teams` → `workspace_memberships` (`owner`, `admin`, `manager`, `member`, `client_approver`, `viewer`).
+- **Auto-Provisioning:** New authenticated users receive an isolated `Personal Intelligence` workspace automatically via `handle_new_user()`.
+- **Persistent Intelligence Memory (`memory_records`):** 13 categories (`personal`, `professional`, `preference`, `conversation`, `project`, `task`, `goal`, `routine`, `relationship`, `decision`, `feedback`, `confirmed_fact`, `unconfirmed_info`) with `source`, `owner_id`, `confidence`, `confirmation_status`, `visibility`, `retention_policy`, `consent_id`, `expires_at`, and `embedding vector(768)` for future `pgvector` semantic retrieval.
+- **Governance:** `consent_records`, `integration_permissions`, and immutable `audit_logs`.
 
 ---
 
-## 3. Data & Memory Architecture
+## 3. Personal Digital Twin Modular Integration Architecture
 
-### Multi-Tenant Hierarchy (Commercial Ready)
-`Tenant (Organization)` → `Workspace (Personal | Client/Brand e.g. IGPL)` → `Project / Campaign` → `Task / ContentItem / ApprovalStep`
+Defined cleanly in `src/lib/integrations/registry.ts` (all integrations remain modular, consent-gated, and inactive until their target phases):
 
-### Structured Memory Categories (12 Scopes)
-1. `Personal` · 2. `Professional` · 3. `Conversation` · 4. `Project` · 5. `Organization` · 6. `Team` · 7. `Brand` · 8. `Decision` · 9. `Preference` · 10. `Feedback` · 11. `Behavioural` · 12. `Temporary Working Memory`
-
-Each record enforces:
-- `factType`: `CONFIRMED_FACT | AI_INTERPRETATION | HYPOTHESIS`
-- `source`, `ownerId`, `tenantId`, `workspaceId`, `confidence` (`0.0–1.0`), `accessLevel`, `retentionPolicy`, `confirmedByUserId`, `expiresAt`.
-- Users can **view, edit, confirm, export, and delete** their stored memories at any time.
-
----
-
-## 4. Reusable Domain Modules (IGPL as First Case Study)
-
-IGPL is modeled as **data and configurable workflow templates**, not hardcoded logic:
-- **Brand Profiles & Handles:** e.g., 11 IGPL franchises + `@official.igpl` stored as `WorkspaceBrand` records.
-- **Content Pipeline:** `Brief → Script/Caption → Creative Asset → Internal Review → Client Approval → Scheduled/Published → Report`.
-- **Reusability:** Any agency, freelancer, or startup can spin up their own workspaces using the exact same domain primitives.
-
----
-
-## 5. Autonomy & Execution Levels
-
-| Level | Mode | Behavior |
+| Domain | Modules | Autonomy Gate |
 | :--- | :--- | :--- |
-| **Level 1** | Observe & Inform | Surfaces risks, overdue items, and summaries passively. |
-| **Level 2** | Analyze & Recommend | Proposes plans, captions, or owner assignments. |
-| **Level 3** | Prepare for Approval | Stages drafts, emails, calendar invites, or social posts for 1-click sign-off. |
-| **Level 4** | Execute Authorized | Runs explicitly approved single-shot actions with post-verification. |
-| **Level 5** | Scoped Recurring | Executes narrowly scoped, pre-approved recurring workflows (e.g., daily digest) with full audit logging and instant kill-switch. |
+| **Communication** | Gmail, WhatsApp, Mobile & Phone Services | Level 3–4 (explicit approval for external send) |
+| **Productivity** | Google Calendar, Google Sheets, Google Drive | Level 3 (draft/stage before write) |
+| **Social Media** | Instagram, Facebook, LinkedIn | Level 4 (Phase 12 marketing workflows) |
+| **Operations** | Client & Portfolio Management (IGPL + future clients), Research & Synthesis, Daily Tasks, Proactive Monitoring, Authorized Execution | Level 2–5 |
+| **Life Context** | Personal Life, Family & Friends Context (`relationships`, `daily_routines`, `goals`) | Strictly isolated inside `personal` workspace + consent |
 
 ---
 
-## 6. Galaxy Rendering & Progressive Workspace Strategy
+## 4. Provider-Independent AI Layer (`src/lib/ai/`)
 
-- **Primary Visual Engine:** Lightweight HTML5 2D Canvas / WebGL shader particle field (< 2%–5% GPU overhead on modern laptops/phones) with adaptive DPR (`Math.min(window.devicePixelRatio, 2)`), particle count scaling by viewport/hardware concurrency, and pure CSS/SVG fallback when WebGL is unavailable or `prefers-reduced-motion: reduce` is enabled.
-- **State Preservation:** The Galaxy Core (`/`) and Progressive Workspace share a single mounted client state tree so transitioning between Core ↔ Workspace never drops conversation history, voice session state, or unsaved drafts.
+- `types.ts`: Unified completion, token usage, timeout, and error contracts.
+- `providers/gemini.ts`: Server-only Gemini REST adapter (recommended primary free cloud tier for Apple M1 8 GB).
+- `providers/ollama.ts`: Local Ollama adapter (`OLLAMA_BASE_URL` + `OLLAMA_MODEL`) for offline/private use.
+- `providers/openai.ts`: OpenAI-compatible REST adapter (`OPENAI_BASE_URL` customizable).
+- `orchestrator.ts`: Selects provider (`AI_PROVIDER=auto|ollama|gemini|openai|none`), enforces `AI_RATE_LIMIT_PER_MINUTE` + `AI_TIMEOUT_MS`, and returns an honest `503 configuration_required` when unconfigured (never fake AI replies).

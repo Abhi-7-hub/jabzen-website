@@ -1,18 +1,21 @@
 import { NextResponse } from "next/server";
+import { getVerifiedSession } from "@/lib/auth/session";
+import { getSystemConfigStatus } from "@/lib/env";
 
 export async function GET() {
-  const hasDatabase = Boolean(process.env.DATABASE_URL);
-  const hasAiProvider = Boolean(process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY);
-  const hasAuthSecret = Boolean(process.env.AUTH_SECRET);
+  const config = getSystemConfigStatus();
+  const session = await getVerifiedSession();
 
   return NextResponse.json({
     product: "JABZEN AI",
-    milestone: 1,
+    phase: "Phase 4 Foundation",
     status: "ok",
     connections: {
-      database: hasDatabase ? "configured" : "not_configured",
-      aiProvider: hasAiProvider ? "configured" : "not_configured",
-      auth: hasAuthSecret ? "configured" : "not_configured",
+      supabase: config.supabaseConfigured ? "configured" : "not_configured",
+      authenticated: session.authenticated,
+      aiProviderConfigured: config.anyAiConfigured,
+      aiProviders: config.providers,
+      providerMode: config.selectedProviderMode,
     },
   });
 }
