@@ -1,10 +1,25 @@
 import { NextResponse } from "next/server";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { getSystemConfigStatus } from "@/lib/env";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function GET() {
   const config = getSystemConfigStatus();
   const session = await getVerifiedSession();
+
+  let databaseSchemaReady: boolean | null = null;
+  if (config.supabaseConfigured) {
+    try {
+      const supabase = await createSupabaseServerClient();
+      if (supabase) {
+        const { error } = await supabase.from("workspaces").select("id", { head: true }).limit(1);
+        // PostgREST returns PGRST205 / 42P01 when tables do not exist yet; zero rows with RLS returns null error.
+        databaseSchemaReady = !error || !["PGRST205", "42P01"].includes(error.code ?? "");
+      }
+    } catch {
+      databaseSchemaReady = false;
+    }
+  }
 
   return NextResponse.json({
     product: "JABZEN AI",
@@ -12,6 +27,7 @@ export async function GET() {
     status: "ok",
     connections: {
       supabase: config.supabaseConfigured ? "configured" : "not_configured",
+      databaseSchemaReady,
       authenticated: session.authenticated,
       aiProviderConfigured: config.anyAiConfigured,
       aiProviders: config.providers,

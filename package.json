@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:security": "node --test tests/security-phase4.mjs",
+    "verify:rls": "node scripts/verify-supabase-rls.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

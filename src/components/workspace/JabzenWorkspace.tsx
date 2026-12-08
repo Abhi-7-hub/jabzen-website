@@ -4,19 +4,29 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   BrainCircuit,
+  Building2,
   Download,
   ExternalLink,
   Layers,
+  Lock,
+  LogOut,
   Mic,
   MicOff,
   Minimize2,
+  ShieldCheck,
   SlidersHorizontal,
   Trash2,
   X,
 } from "lucide-react";
 import { JabzenLogo } from "@/components/brand/JabzenLogo";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { PORTFOLIO_DATA } from "@/lib/workspace-data";
 import type {
+  DbAuditLogRecord,
+  SessionStatus,
+} from "@/types/database";
+import type {
+  AutonomyLevel,
   ChatTurn,
   CoreActivityState,
   LanguageMode,
@@ -32,6 +42,8 @@ interface JabzenWorkspaceProps {
   setScope: (s: WorkspaceScope) => void;
   language: LanguageMode;
   setLanguage: (l: LanguageMode) => void;
+  autonomyLevel: AutonomyLevel;
+  setAutonomyLevel: (lvl: AutonomyLevel) => void;
   activePanel: WorkspacePanelId;
   setActivePanel: (p: WorkspacePanelId) => void;
   messages: ChatTurn[];
@@ -44,13 +56,24 @@ interface JabzenWorkspaceProps {
   onDeleteMemory: (id: string) => void;
   voiceNotice: string | null;
   aiConfigured: boolean | null;
+  databaseSchemaReady: boolean | null;
+  session: SessionStatus;
+  activeWorkspaceId: string | null;
+  onSelectWorkspace: (id: string) => void;
+  onCreateWorkspace: (
+    name: string,
+    type: "personal" | "professional"
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onRefreshSession: () => Promise<void>;
+  auditLogs: DbAuditLogRecord[];
+  dbErrorNotice: string | null;
 }
 
-const PHASE_1_PANELS: { id: WorkspacePanelId; label: string; tag?: string }[] = [
+const PHASE_4_PANELS: { id: WorkspacePanelId; label: string; tag?: string }[] = [
   { id: "conversation", label: "Conversation" },
   { id: "projects", label: "Portfolio (IGPL)", tag: "Preserved Data" },
-  { id: "memory", label: "AI Memory", tag: "Local Session" },
-  { id: "settings", label: "Preferences" },
+  { id: "memory", label: "AI Memory", tag: "RLS / Local" },
+  { id: "settings", label: "Account & Security" },
   { id: "tasks", label: "Tasks & Approvals", tag: "Phase 8" },
   { id: "reports", label: "Reports", tag: "Phase 8+" },
 ];
@@ -62,6 +85,8 @@ export function JabzenWorkspace({
   setScope,
   language,
   setLanguage,
+  autonomyLevel,
+  setAutonomyLevel,
   activePanel,
   setActivePanel,
   messages,
@@ -74,6 +99,14 @@ export function JabzenWorkspace({
   onDeleteMemory,
   voiceNotice,
   aiConfigured,
+  databaseSchemaReady,
+  session,
+  activeWorkspaceId,
+  onSelectWorkspace,
+  onCreateWorkspace,
+  onRefreshSession,
+  auditLogs,
+  dbErrorNotice,
 }: JabzenWorkspaceProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [input, setInput] = useState("");
@@ -81,6 +114,16 @@ export function JabzenWorkspace({
   const [memTitle, setMemTitle] = useState("");
   const [memContent, setMemContent] = useState("");
   const [memCat, setMemCat] = useState<MemoryRecord["category"]>("personal");
+
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authMode, setAuthMode] = useState<"magic" | "password">("magic");
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+
+  const [newWsName, setNewWsName] = useState("");
+  const [newWsType, setNewWsType] = useState<"personal" | "professional">("professional");
+  const [wsNotice, setWsNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -138,9 +181,10 @@ export function JabzenWorkspace({
     };
   }, [onReturnToCore]);
 
-  const currentPanelMeta = PHASE_1_PANELS.find((p) => p.id === activePanel);
+  const currentPanelMeta = PHASE_4_PANELS.find((p) => p.id === activePanel);
   const igpl = PORTFOLIO_DATA.featuredCaseStudy;
   const brands = PORTFOLIO_DATA.brandsAndCollaborations;
+  const activeWorkspace = session.workspaces.find((w) => w.id === activeWorkspaceId) || null;
 
   const exportMemories = () => {
     const blob = new Blob([JSON.stringify(memories, null, 2)], { type: "application/json" });
@@ -150,6 +194,96 @@ export function JabzenWorkspace({
     a.download = "jabzen-memory-export.json";
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) {
+      setAuthNotice("Configure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local first.");
+      return;
+    }
+
+    setAuthBusy(true);
+    setAuthNotice(null);
+    try {
+      if (authMode === "magic") {
+        const { error } = await supabase.auth.signInWithOtp({
+          email: authEmail.trim(),
+          options: {
+            emailRedirectTo: `${window.location.origin}/auth/callback`,
+          },
+        });
+        if (error) {
+          setAuthNotice(error.message);
+        } else {
+          setAuthNotice("Magic link sent. Check your inbox and open the link to complete sign-in.");
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: authEmail.trim(),
+          password: authPassword,
+        });
+        if (error) {
+          setAuthNotice(error.message);
+        } else {
+          setAuthPassword("");
+          await onRefreshSession();
+          setAuthNotice("Signed in securely.");
+        }
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignUp = async () => {
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) {
+      setAuthNotice("Configure Supabase environment keys in .env.local first.");
+      return;
+    }
+    if (!authEmail.trim() || authPassword.length < 8) {
+      setAuthNotice("Enter a valid email and an 8+ character password to create an account.");
+      return;
+    }
+
+    setAuthBusy(true);
+    setAuthNotice(null);
+    try {
+      const { error } = await supabase.auth.signUp({
+        email: authEmail.trim(),
+        password: authPassword,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (error) {
+        setAuthNotice(error.message);
+      } else {
+        setAuthPassword("");
+        await onRefreshSession();
+        setAuthNotice("Account created. Verify email if confirmation is enabled in Supabase Auth.");
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthBusy(true);
+    setAuthNotice(null);
+    try {
+      const supabase = createSupabaseBrowserClient();
+      if (supabase) {
+        await supabase.auth.signOut();
+      }
+      await fetch("/api/auth/signout", { method: "POST" });
+      await onRefreshSession();
+      setAuthNotice("Signed out.");
+    } finally {
+      setAuthBusy(false);
+    }
   };
 
   return (
@@ -172,6 +306,29 @@ export function JabzenWorkspace({
               <span className="h-1.5 w-1.5 rounded-full bg-indigo-300" />
               {coreState}
             </span>
+            <button
+              type="button"
+              onClick={() => setActivePanel("settings")}
+              className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/70 px-2.5 py-0.5 font-mono text-[10px] text-slate-300 hover:border-indigo-400/40"
+              title="Account & Tenant Security"
+            >
+              <ShieldCheck
+                className={`h-3 w-3 ${
+                  session.authenticated
+                    ? "text-emerald-400"
+                    : session.supabaseConfigured
+                      ? "text-amber-300"
+                      : "text-slate-500"
+                }`}
+              />
+              <span className="truncate max-w-[140px]">
+                {session.authenticated
+                  ? activeWorkspace?.name || session.email || "Signed In"
+                  : session.supabaseConfigured
+                    ? "Sign In"
+                    : "Local Shell"}
+              </span>
+            </button>
           </div>
 
           <div className="flex items-center gap-2">
@@ -239,7 +396,7 @@ export function JabzenWorkspace({
               </button>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {PHASE_1_PANELS.map((panel) => (
+              {PHASE_4_PANELS.map((panel) => (
                 <button
                   key={panel.id}
                   type="button"
@@ -265,17 +422,26 @@ export function JabzenWorkspace({
 
         {/* Active Contextual Panel */}
         <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
+          {dbErrorNotice && (
+            <div
+              role="status"
+              className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+            >
+              {dbErrorNotice}
+            </div>
+          )}
+
           {activePanel === "conversation" && (
             <div className="h-full flex flex-col justify-between gap-4">
               <div className="space-y-3 overflow-y-auto pr-1">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 font-mono">
                   <span>
-                    SCOPE: {scope === "personal" ? "Personal" : "Professional · IGPL"}
+                    SCOPE: {activeWorkspace ? `${activeWorkspace.name} (${activeWorkspace.type})` : scope === "personal" ? "Personal" : "Professional · IGPL"}
                   </span>
                   <span>
                     {aiConfigured === true
-                      ? "Server AI Key Detected (Phase 5 Pending)"
-                      : "AI Provider Not Connected (Phase 1 Shell)"}
+                      ? "Server AI Connected"
+                      : "AI Provider Waiting (Quota / Key Pending)"}
                   </span>
                 </div>
 
@@ -283,7 +449,7 @@ export function JabzenWorkspace({
                   <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 text-xs sm:text-sm text-slate-400 leading-relaxed">
                     Minimal conversation workspace active. Messages sent here hit the server-side{" "}
                     <code className="font-mono text-indigo-300">/api/ai/chat</code> endpoint directly —
-                    no simulated AI replies are generated when an AI provider key is not connected.
+                    no simulated AI replies are generated when an AI provider key or quota is not connected.
                   </div>
                 ) : (
                   messages.map((turn) => (
@@ -426,7 +592,9 @@ export function JabzenWorkspace({
                     <BrainCircuit className="h-4 w-4 text-indigo-300" /> User-Controlled Memory
                   </h2>
                   <p className="text-xs text-slate-400">
-                    Session-local memory inspector (PostgreSQL persistence connects in Phase 6).
+                    {session.authenticated
+                      ? `PostgreSQL RLS Active · Scoped to ${activeWorkspace?.name || "Workspace"}`
+                      : "Session-local memory (sign in under Account & Security once Supabase is configured in .env.local)."}
                   </p>
                 </div>
                 <button
@@ -467,8 +635,8 @@ export function JabzenWorkspace({
                     <option value="personal">personal</option>
                     <option value="professional">professional</option>
                     <option value="project">project</option>
-                    <option value="brand">brand</option>
                     <option value="preference">preference</option>
+                    <option value="decision">decision</option>
                   </select>
                 </div>
                 <div className="flex gap-2">
@@ -490,72 +658,318 @@ export function JabzenWorkspace({
               </form>
 
               <div className="space-y-2">
-                {memories.map((m) => (
-                  <div
-                    key={m.id}
-                    className="rounded-xl border border-slate-800 bg-slate-900/55 p-3 text-xs space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-indigo-200">{m.title}</span>
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[9px] uppercase text-slate-400">
-                          {m.category}
-                        </span>
+                {memories.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-3">
+                    No saved memories in this workspace yet. Add one above to test PostgreSQL RLS persistence.
+                  </p>
+                ) : (
+                  memories.map((m) => (
+                    <div
+                      key={m.id}
+                      className="rounded-xl border border-slate-800 bg-slate-900/55 p-3 text-xs space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-indigo-200">{m.title}</span>
+                          <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[9px] uppercase text-slate-400">
+                            {m.category}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteMemory(m.id)}
+                          aria-label={`Delete ${m.title}`}
+                          className="text-slate-500 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteMemory(m.id)}
-                        aria-label={`Delete ${m.title}`}
-                        className="text-slate-500 hover:text-rose-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      <p className="text-slate-300">{m.content}</p>
+                      <div className="font-mono text-[10px] text-slate-500">
+                        {m.ownership} · Source: {m.source} · {m.confirmationStatus} · {m.retentionPolicy}
+                      </div>
                     </div>
-                    <p className="text-slate-300">{m.content}</p>
-                    <div className="font-mono text-[10px] text-slate-500">
-                      Source: {m.source} · {m.confirmationStatus} · {m.retentionPolicy}
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
           )}
 
           {activePanel === "settings" && (
-            <div className="space-y-4">
-              <h2 className="font-display text-lg font-semibold flex items-center gap-2">
-                <SlidersHorizontal className="h-4 w-4 text-indigo-300" /> Language &amp; Preferences
-              </h2>
-              <div className="space-y-2">
-                <div className="text-xs text-slate-400">Preferred Language</div>
-                <div className="flex flex-wrap gap-2">
-                  {(["auto", "en", "hi", "hinglish"] as LanguageMode[]).map((lang) => (
-                    <button
-                      key={lang}
-                      type="button"
-                      onClick={() => setLanguage(lang)}
-                      className={`rounded-lg border px-3 py-1.5 text-xs uppercase font-mono ${
-                        language === lang
-                          ? "border-indigo-400/45 bg-indigo-500/20 text-indigo-100"
-                          : "border-slate-800 bg-slate-900 text-slate-400"
-                      }`}
-                    >
-                      {lang}
-                    </button>
-                  ))}
+            <div className="space-y-6">
+              {/* Supabase Auth & Connection Card */}
+              <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display text-base font-semibold flex items-center gap-2">
+                    <Lock className="h-4 w-4 text-indigo-300" /> Supabase Auth &amp; Database Status
+                  </h2>
+                  <span className="font-mono text-[10px] uppercase text-slate-400">
+                    Env: {session.supabaseConfigured ? "Configured" : "Pending .env.local"} · Schema:{" "}
+                    {databaseSchemaReady === true
+                      ? "Ready"
+                      : databaseSchemaReady === false
+                        ? "Migration Needed"
+                        : "Pending"}
+                  </span>
                 </div>
-              </div>
+
+                {!session.supabaseConfigured ? (
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Add <code className="font-mono text-indigo-300">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
+                    <code className="font-mono text-indigo-300">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to{" "}
+                    <code className="font-mono text-indigo-300">.env.local</code> (see{" "}
+                    <code className="font-mono text-indigo-300">docs/PHASE_4_SETUP_GUIDE.md</code>), apply
+                    migrations <code className="font-mono text-indigo-300">0001</code> +{" "}
+                    <code className="font-mono text-indigo-300">0002</code>, and restart the server.
+                  </p>
+                ) : session.authenticated ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs text-slate-300">
+                      Signed in as <span className="font-mono text-indigo-200">{session.email || session.userId}</span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={handleSignOut}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-rose-400/40"
+                    >
+                      <LogOut className="h-3.5 w-3.5" /> Sign Out
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={handleSignIn} className="space-y-3">
+                    <div className="flex gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setAuthMode("magic")}
+                        className={`rounded-lg px-2.5 py-1 border ${
+                          authMode === "magic"
+                            ? "border-indigo-400/40 bg-indigo-500/20 text-indigo-100"
+                            : "border-slate-800 text-slate-400"
+                        }`}
+                      >
+                        Magic Link (OTP)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAuthMode("password")}
+                        className={`rounded-lg px-2.5 py-1 border ${
+                          authMode === "password"
+                            ? "border-indigo-400/40 bg-indigo-500/20 text-indigo-100"
+                            : "border-slate-800 text-slate-400"
+                        }`}
+                      >
+                        Email &amp; Password
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <label htmlFor="auth-email" className="sr-only">Email</label>
+                      <input
+                        id="auth-email"
+                        type="email"
+                        required
+                        value={authEmail}
+                        onChange={(e) => setAuthEmail(e.target.value)}
+                        placeholder="you@domain.com"
+                        className="rounded-lg border border-slate-800 bg-[#040712] px-3 py-1.5 text-xs text-slate-100"
+                      />
+                      {authMode === "password" && (
+                        <>
+                          <label htmlFor="auth-password" className="sr-only">Password</label>
+                          <input
+                            id="auth-password"
+                            type="password"
+                            required
+                            minLength={8}
+                            value={authPassword}
+                            onChange={(e) => setAuthPassword(e.target.value)}
+                            placeholder="Password (8+ chars)"
+                            className="rounded-lg border border-slate-800 bg-[#040712] px-3 py-1.5 text-xs text-slate-100"
+                          />
+                        </>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="submit"
+                        disabled={authBusy}
+                        className="rounded-lg bg-indigo-600/30 border border-indigo-400/30 px-3 py-1.5 text-xs text-indigo-100"
+                      >
+                        {authMode === "magic" ? "Send Magic Link" : "Sign In"}
+                      </button>
+                      {authMode === "password" && (
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={handleSignUp}
+                          className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300"
+                        >
+                          Create Account
+                        </button>
+                      )}
+                    </div>
+                  </form>
+                )}
+
+                {authNotice && (
+                  <p role="status" className="text-xs text-indigo-200 font-mono">
+                    {authNotice}
+                  </p>
+                )}
+              </section>
+
+              {/* Multi-Tenant Workspaces (Authenticated) */}
+              {session.authenticated && (
+                <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
+                  <h3 className="font-display text-sm font-semibold flex items-center gap-2">
+                    <Building2 className="h-4 w-4 text-indigo-300" /> Isolated Tenant Workspaces
+                  </h3>
+                  <div className="flex flex-wrap gap-2">
+                    {session.workspaces.map((ws) => (
+                      <button
+                        key={ws.id}
+                        type="button"
+                        onClick={() => {
+                          onSelectWorkspace(ws.id);
+                          setScope(ws.type);
+                        }}
+                        className={`rounded-lg border px-3 py-1.5 text-xs text-left ${
+                          ws.id === activeWorkspaceId
+                            ? "border-indigo-400/50 bg-indigo-500/20 text-indigo-100"
+                            : "border-slate-800 bg-slate-900 text-slate-300"
+                        }`}
+                      >
+                        <div className="font-medium">{ws.name}</div>
+                        <div className="font-mono text-[10px] text-slate-400">
+                          {ws.type} · {ws.role}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!newWsName.trim()) return;
+                      const res = await onCreateWorkspace(newWsName.trim(), newWsType);
+                      if (res.ok) {
+                        setNewWsName("");
+                        setWsNotice("Workspace created and isolated via RLS.");
+                      } else {
+                        setWsNotice(res.error || "Unable to create workspace.");
+                      }
+                    }}
+                    className="flex flex-wrap gap-2 pt-1"
+                  >
+                    <label htmlFor="new-ws-name" className="sr-only">New workspace name</label>
+                    <input
+                      id="new-ws-name"
+                      value={newWsName}
+                      onChange={(e) => setNewWsName(e.target.value)}
+                      placeholder="New workspace (e.g. IGPL Operations)"
+                      className="flex-1 min-w-[180px] rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-xs text-slate-100"
+                    />
+                    <label htmlFor="new-ws-type" className="sr-only">Workspace type</label>
+                    <select
+                      id="new-ws-type"
+                      value={newWsType}
+                      onChange={(e) => setNewWsType(e.target.value as "personal" | "professional")}
+                      className="rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-xs text-slate-200"
+                    >
+                      <option value="professional">professional</option>
+                      <option value="personal">personal</option>
+                    </select>
+                    <button
+                      type="submit"
+                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-indigo-400/40"
+                    >
+                      Create Workspace
+                    </button>
+                  </form>
+                  {wsNotice && <p className="text-xs text-slate-300 font-mono">{wsNotice}</p>}
+                </section>
+              )}
+
+              {/* Language & Autonomy Preferences */}
+              <section className="space-y-4">
+                <h2 className="font-display text-base font-semibold flex items-center gap-2">
+                  <SlidersHorizontal className="h-4 w-4 text-indigo-300" /> Language &amp; Autonomy Preferences
+                </h2>
+                <div className="space-y-2">
+                  <div className="text-xs text-slate-400">Preferred Language</div>
+                  <div className="flex flex-wrap gap-2">
+                    {(["auto", "en", "hi", "hinglish"] as LanguageMode[]).map((lang) => (
+                      <button
+                        key={lang}
+                        type="button"
+                        onClick={() => setLanguage(lang)}
+                        className={`rounded-lg border px-3 py-1.5 text-xs uppercase font-mono ${
+                          language === lang
+                            ? "border-indigo-400/45 bg-indigo-500/20 text-indigo-100"
+                            : "border-slate-800 bg-slate-900 text-slate-400"
+                        }`}
+                      >
+                        {lang}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <div className="text-xs text-slate-400">
+                    Autonomy Level (1 = Ask Always, 5 = Full Policy Automation)
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {([1, 2, 3, 4, 5] as AutonomyLevel[]).map((lvl) => (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => setAutonomyLevel(lvl)}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-mono ${
+                          autonomyLevel === lvl
+                            ? "border-indigo-400/45 bg-indigo-500/20 text-indigo-100"
+                            : "border-slate-800 bg-slate-900 text-slate-400"
+                        }`}
+                      >
+                        Level {lvl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </section>
+
+              {/* Recent Audit Log Feed (Authenticated) */}
+              {session.authenticated && (
+                <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 space-y-2">
+                  <h3 className="font-display text-sm font-semibold">Recent Security Audit Trail</h3>
+                  {auditLogs.length === 0 ? (
+                    <p className="text-xs text-slate-500">No recorded workspace audit events yet.</p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                      {auditLogs.slice(0, 10).map((log) => (
+                        <div
+                          key={log.id}
+                          className="flex items-center justify-between gap-2 text-[11px] font-mono text-slate-400 border-b border-slate-800/60 pb-1"
+                        >
+                          <span className="text-slate-200">{log.action}</span>
+                          <span>
+                            {log.resource_type} · {new Date(log.created_at).toLocaleTimeString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
             </div>
           )}
 
           {(activePanel === "tasks" || activePanel === "reports") && (
             <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5 space-y-2">
               <div className="font-mono text-[10px] uppercase tracking-wider text-amber-300">
-                Scheduled for Phase 8+ · Not Active in Phase 1
+                Scheduled for Phase 8+ · Not Active Yet
               </div>
               <h2 className="font-display text-lg font-semibold">{currentPanelMeta?.label}</h2>
               <p className="text-xs text-slate-400 leading-relaxed max-w-xl">
-                No fabricated tasks, approvals, or analytics are shown. Verified project/task lifecycles and reports connect in Phase 4–8 with PostgreSQL and Auth.
+                No fabricated tasks, approvals, or analytics are shown. Database tables (`projects`, `tasks`) and RLS policies are already provisioned for subsequent phases.
               </p>
             </div>
           )}

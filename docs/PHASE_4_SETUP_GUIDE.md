@@ -1,46 +1,51 @@
 # JABZEN AI — Phase 4 Local Setup Guide (₹0 Free Tier)
 
-**Security Rule:** Never paste API keys, passwords, or database credentials into AI chat. Configure all secrets exclusively inside `.env.local` on your Mac.
+**Security Rule:** Never paste API keys, passwords, Personal Access Tokens (PATs), or `service_role` keys into AI chat. Configure all secrets exclusively inside `.env.local` on your Mac.
 
-## Step 1: Create `.env.local`
+## Step 1: Connect Official Supabase Plugin / MCP in Antigravity IDE (Optional, Recommended)
+- **Compatibility:** Antigravity IDE natively supports the official Supabase Marketplace plugin (`antigravity-plugins-partners/plugin/supabase`) and Supabase's remote OAuth MCP server (`https://mcp.supabase.com/mcp`).
+- **Secure Installation & Authorization:**
+  1. Install the **Supabase** plugin from the Marketplace card in chat or Customizations panel.
+  2. Authorize via Supabase's **browser OAuth 2.1** prompt when Antigravity connects (avoid sharing raw PATs in chat).
+  3. **Project & Read-Only Scoping:** If configuring the MCP endpoint directly (`mcp_config.json`), scope it strictly to your single JABZEN project and keep `read_only=true` during exploration:
+     ```json
+     {
+       "mcpServers": {
+         "supabase": {
+           "type": "http",
+           "url": "https://mcp.supabase.com/mcp?project_ref=<YOUR_PROJECT_REF>&read_only=true&features=database,docs"
+         }
+       }
+     }
+     ```
+  4. Apply schema migrations either by pasting SQL into your **Supabase SQL Editor** or temporarily allowing migrations on a scoped dev project after reviewing every statement.
+
+## Step 2: Create `.env.local`
 ```sh
 cp .env.example .env.local
 ```
 
-## Step 2: Configure Free Supabase (Database + Auth + pgvector)
-1. Create a free account at [supabase.com](https://supabase.com/) and create a new project (choose a nearby region such as Mumbai `ap-south-1`).
-2. In **Project Settings → API**, copy:
+## Step 3: Connect Your Existing Free Supabase Project
+1. Open your Supabase project → **Project Settings → API**:
    - `Project URL` → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `service_role` key → `SUPABASE_SERVICE_ROLE_KEY` (keep strictly server-only)
-3. Open **SQL Editor** in your Supabase dashboard, paste the full contents of `supabase/migrations/0001_phase4_foundation.sql`, and run it.
+   - `service_role` key → `SUPABASE_SERVICE_ROLE_KEY` *(server-only; used only by admin verification tools such as `npm run verify:rls`, never exposed to browser code)*
+2. In **Authentication → URL Configuration**:
+   - Set **Site URL** to `http://localhost:3000`
+   - Add `http://localhost:3000/auth/callback` under **Redirect URLs**
+3. In **SQL Editor**, apply the migrations in exact order (non-destructive, idempotent):
+   - First run `supabase/migrations/0001_phase4_foundation.sql`
+   - Then run `supabase/migrations/0002_phase4_rls_hardening.sql`
 
-## Step 3: Configure Free AI Provider (Choose Cloud Free Tier or Local Ollama)
-
-### Option A (Recommended for MacBook Air M1 8GB): Google Gemini Free Tier
-1. Create a free API key in [Google AI Studio](https://aistudio.google.com/).
-2. In `.env.local`, set:
-   ```env
-   AI_PROVIDER="gemini"
-   GEMINI_API_KEY="your-key-here"
-   GEMINI_MODEL="gemini-2.5-flash"
-   ```
-
-### Option B (100% Offline & Private): Local Ollama
-1. Install Ollama for macOS from [ollama.com](https://ollama.com/) only when ready to download models.
-2. Pull a lightweight quantized model suited to 8 GB unified memory (~1.0–2.2 GB RAM):
-   ```sh
-   ollama pull qwen2.5:3b
-   ```
-3. In `.env.local`, set:
-   ```env
-   AI_PROVIDER="ollama"
-   OLLAMA_BASE_URL="http://127.0.0.1:11434"
-   OLLAMA_MODEL="qwen2.5:3b"
-   ```
-
-## Step 4: Restart Local Server & Verify
+## Step 4: Verify Security & Multi-Tenant Isolation
 ```sh
-npm run dev
+npm run test:security
+npm run verify:rls
 ```
-Check `http://localhost:3000/api/health` to confirm `supabase: "configured"` and `aiProviderConfigured: true`.
+`npm run verify:rls` provisions two temporary synthetic users, verifies cross-tenant RLS blocks (`workspaces`, `memory_records`, `projects`, `audit_logs`), tests private vs shared visibility, and removes the temporary users automatically.
+
+## Step 5: AI Provider Status (Gemini Quota Pending)
+While Google Cloud project quota for Gemini is pending:
+- Leave `GEMINI_API_KEY` empty and set `AI_PROVIDER="none"` (or `"auto"` with no keys set).
+- `/api/ai/chat` fails closed cleanly with `HTTP 503` without simulated responses.
+- All Supabase Auth, Workspaces, Memory, Preferences, Consent, and Audit Log features work completely independently at ₹0 cost.

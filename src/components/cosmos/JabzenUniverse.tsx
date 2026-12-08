@@ -6,6 +6,13 @@ import { LivingCore } from "@/components/cosmos/LivingCore";
 import { JabzenWorkspace } from "@/components/workspace/JabzenWorkspace";
 import { INITIAL_MEMORIES } from "@/lib/workspace-data";
 import type {
+  DbAuditLogRecord,
+  DbMemoryRecord,
+  DbWorkspaceSummary,
+  SessionStatus,
+} from "@/types/database";
+import type {
+  AutonomyLevel,
   ChatTurn,
   CoreActivityState,
   LanguageMode,
@@ -25,6 +32,39 @@ interface SpeechRecLike {
   stop: () => void;
 }
 
+const VALID_DB_CATEGORIES = new Set([
+  "personal",
+  "professional",
+  "preference",
+  "conversation",
+  "project",
+  "task",
+  "goal",
+  "routine",
+  "relationship",
+  "decision",
+  "feedback",
+  "confirmed_fact",
+  "unconfirmed_info",
+]);
+
+function mapDbMemoryToUi(row: DbMemoryRecord, workspaceName: string): MemoryRecord {
+  return {
+    id: row.id,
+    category: (VALID_DB_CATEGORIES.has(row.category)
+      ? row.category
+      : "professional") as MemoryRecord["category"],
+    title: row.title,
+    content: row.content,
+    source: row.source,
+    timestamp: new Date(row.created_at).toLocaleDateString(),
+    ownership: workspaceName,
+    confidence: Number(row.confidence ?? 1),
+    confirmationStatus: row.confirmation_status === "confirmed" ? "confirmed" : "ai_inferred",
+    retentionPolicy: row.retention_policy === "session" ? "session" : "persistent",
+  };
+}
+
 export function JabzenUniverse() {
   const [coreState, setCoreState] = useState<CoreActivityState>("idle");
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
@@ -32,13 +72,25 @@ export function JabzenUniverse() {
   const [micGranted, setMicGranted] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
+  const [databaseSchemaReady, setDatabaseSchemaReady] = useState<boolean | null>(null);
   const [isSending, setIsSending] = useState(false);
 
   const [scope, setScope] = useState<WorkspaceScope>("personal");
   const [language, setLanguage] = useState<LanguageMode>("auto");
+  const [autonomyLevel, setAutonomyLevel] = useState<AutonomyLevel>(2);
   const [activePanel, setActivePanel] = useState<WorkspacePanelId>("conversation");
 
+  const [session, setSession] = useState<SessionStatus>({
+    supabaseConfigured: false,
+    authenticated: false,
+    userId: null,
+    email: null,
+    workspaces: [],
+  });
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [memories, setMemories] = useState<MemoryRecord[]>(INITIAL_MEMORIES);
+  const [auditLogs, setAuditLogs] = useState<DbAuditLogRecord[]>([]);
+  const [dbErrorNotice, setDbErrorNotice] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatTurn[]>([]);
 
   const recognitionRef = useRef<SpeechRecLike | null>(null);
@@ -59,18 +111,123 @@ export function JabzenUniverse() {
     };
   }, []);
 
-  // Check real server health once workspace opens
+  const refreshSessionAndHealth = useCallback(async () => {
+    try {
+      const [healthRes, sessionRes] = await Promise.all([
+        fetch("/api/health"),
+        fetch("/api/auth/session"),
+      ]);
+      const healthData = (await healthRes.json()) as {
+        connections?: {
+          aiProviderConfigured?: boolean;
+          databaseSchemaReady?: boolean | null;
+        };
+      };
+      setAiConfigured(Boolean(healthData?.connections?.aiProviderConfigured));
+      setDatabaseSchemaReady(healthData?.connections?.databaseSchemaReady ?? null);
+
+      const sessionData = (await sessionRes.json()) as SessionStatus;
+      setSession(sessionData);
+
+      if (sessionData.authenticated && sessionData.workspaces.length > 0) {
+        setActiveWorkspaceId((prev) => {
+          if (prev && sessionData.workspaces.some((w) => w.id === prev)) return prev;
+          const preferred =
+            sessionData.workspaces.find((w) => w.type === scope) ||
+            sessionData.workspaces[0];
+          return preferred.id;
+        });
+      } else {
+        setActiveWorkspaceId(null);
+      }
+    } catch {
+      setAiConfigured(false);
+    }
+  }, [scope]);
+
+  // Check health and auth session when workspace opens
   useEffect(() => {
-    if (!workspaceOpen || aiConfigured !== null) return;
-    fetch("/api/health")
-      .then((res) => res.json())
-      .then((data: { connections?: { aiProviderConfigured?: boolean } }) => {
-        setAiConfigured(Boolean(data?.connections?.aiProviderConfigured));
-      })
-      .catch(() => {
-        setAiConfigured(false);
-      });
-  }, [workspaceOpen, aiConfigured]);
+    if (!workspaceOpen) return;
+    void refreshSessionAndHealth();
+  }, [workspaceOpen, refreshSessionAndHealth]);
+
+  // Switch active workspace automatically when scope changes if signed in
+  const handleScopeChange = useCallback(
+    (nextScope: WorkspaceScope) => {
+      setScope(nextScope);
+      if (session.authenticated && session.workspaces.length > 0) {
+        const match = session.workspaces.find((w) => w.type === nextScope);
+        if (match) {
+          setActiveWorkspaceId(match.id);
+        }
+      }
+    },
+    [session.authenticated, session.workspaces]
+  );
+
+  // Load workspace memories, preferences, and audit logs from Supabase when authenticated
+  useEffect(() => {
+    if (!workspaceOpen || !session.authenticated || !activeWorkspaceId) {
+      if (!session.authenticated) {
+        setMemories(INITIAL_MEMORIES);
+        setAuditLogs([]);
+      }
+      return;
+    }
+
+    const activeWs = session.workspaces.find((w) => w.id === activeWorkspaceId);
+    const wsLabel = activeWs ? activeWs.name : "Workspace";
+
+    let cancelled = false;
+    const loadWorkspaceData = async () => {
+      setDbErrorNotice(null);
+      try {
+        const [memRes, prefRes, auditRes] = await Promise.all([
+          fetch(`/api/memories?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
+          fetch("/api/preferences"),
+          fetch(`/api/audit?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
+        ]);
+
+        if (cancelled) return;
+
+        if (memRes.ok) {
+          const memJson = (await memRes.json()) as { memories?: DbMemoryRecord[] };
+          setMemories((memJson.memories ?? []).map((m) => mapDbMemoryToUi(m, wsLabel)));
+        }
+        if (prefRes.ok) {
+          const prefJson = (await prefRes.json()) as {
+            preferences?: {
+              preferred_language?: LanguageMode;
+              autonomy_level?: AutonomyLevel;
+              voice_enabled?: boolean;
+            };
+          };
+          if (prefJson.preferences?.preferred_language) {
+            setLanguage(prefJson.preferences.preferred_language);
+          }
+          if (prefJson.preferences?.autonomy_level) {
+            setAutonomyLevel(prefJson.preferences.autonomy_level);
+          }
+          if (typeof prefJson.preferences?.voice_enabled === "boolean") {
+            setMicGranted(prefJson.preferences.voice_enabled);
+          }
+        }
+        if (auditRes.ok) {
+          const auditJson = (await auditRes.json()) as { auditLogs?: DbAuditLogRecord[] };
+          setAuditLogs(auditJson.auditLogs ?? []);
+        }
+      } catch {
+        if (!cancelled) {
+          setDbErrorNotice("Unable to sync workspace data with Supabase right now.");
+        }
+      }
+    };
+
+    void loadWorkspaceData();
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceOpen, session.authenticated, session.workspaces, activeWorkspaceId]);
 
   // Native <dialog> sync for microphone consent
   useEffect(() => {
@@ -228,12 +385,136 @@ export function JabzenUniverse() {
         stream.getTracks().forEach((t) => t.stop());
       }
       setMicGranted(true);
+      if (session.authenticated) {
+        void fetch("/api/consents", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            workspaceId: activeWorkspaceId,
+            consentScope: "microphone",
+            granted: true,
+          }),
+        });
+      }
       beginVoiceSession();
     } catch {
       setCoreState("error");
       setVoiceNotice("Microphone permission was not granted.");
       window.setTimeout(() => setCoreState("idle"), 1600);
     }
+  };
+
+  const handleAddMemory = async (
+    title: string,
+    content: string,
+    category: MemoryRecord["category"]
+  ) => {
+    if (session.authenticated && activeWorkspaceId) {
+      const dbCategory = VALID_DB_CATEGORIES.has(category) ? category : "professional";
+      const res = await fetch("/api/memories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          workspaceId: activeWorkspaceId,
+          category: dbCategory,
+          title,
+          content,
+          source: "User Confirmed",
+          confirmationStatus: "confirmed",
+          visibility: "private",
+          retentionPolicy: "persistent",
+        }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { memory?: DbMemoryRecord };
+        if (json.memory) {
+          const activeWs = session.workspaces.find((w) => w.id === activeWorkspaceId);
+          setMemories((prev) => [
+            mapDbMemoryToUi(json.memory!, activeWs?.name || "Workspace"),
+            ...prev,
+          ]);
+          return;
+        }
+      }
+      setDbErrorNotice("Failed to persist memory to Supabase.");
+      return;
+    }
+
+    setMemories((prev) => [
+      {
+        id: `m-${Date.now()}`,
+        category,
+        title,
+        content,
+        source: "User Direct Entry",
+        timestamp: "Now",
+        ownership: scope === "personal" ? "Personal Workspace" : "Professional Workspace",
+        confidence: 1.0,
+        confirmationStatus: "confirmed",
+        retentionPolicy: "session",
+      },
+      ...prev,
+    ]);
+  };
+
+  const handleDeleteMemory = async (id: string) => {
+    if (session.authenticated && activeWorkspaceId) {
+      const res = await fetch(
+        `/api/memories?id=${encodeURIComponent(id)}&workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        setMemories((prev) => prev.filter((m) => m.id !== id));
+      } else {
+        setDbErrorNotice("Unable to delete memory record.");
+      }
+      return;
+    }
+    setMemories((prev) => prev.filter((m) => m.id !== id));
+  };
+
+  const handleUpdateLanguage = async (nextLang: LanguageMode) => {
+    setLanguage(nextLang);
+    if (session.authenticated) {
+      await fetch("/api/preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preferred_language: nextLang }),
+      });
+    }
+  };
+
+  const handleUpdateAutonomy = async (level: AutonomyLevel) => {
+    setAutonomyLevel(level);
+    if (session.authenticated) {
+      await fetch("/api/preferences", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ autonomy_level: level }),
+      });
+    }
+  };
+
+  const handleCreateWorkspace = async (name: string, type: "personal" | "professional") => {
+    const res = await fetch("/api/workspaces", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, type }),
+    });
+    if (!res.ok) {
+      const err = (await res.json()) as { error?: string };
+      return { ok: false, error: err.error || "Failed to create workspace." };
+    }
+    const json = (await res.json()) as { workspace?: DbWorkspaceSummary };
+    if (json.workspace) {
+      setSession((prev) => ({
+        ...prev,
+        workspaces: [...prev.workspaces, json.workspace!],
+      }));
+      setActiveWorkspaceId(json.workspace.id);
+      setScope(json.workspace.type);
+    }
+    return { ok: true };
   };
 
   return (
@@ -298,9 +579,11 @@ export function JabzenUniverse() {
         open={workspaceOpen}
         coreState={coreState}
         scope={scope}
-        setScope={setScope}
+        setScope={handleScopeChange}
         language={language}
-        setLanguage={setLanguage}
+        setLanguage={handleUpdateLanguage}
+        autonomyLevel={autonomyLevel}
+        setAutonomyLevel={handleUpdateAutonomy}
         activePanel={activePanel}
         setActivePanel={setActivePanel}
         messages={messages}
@@ -309,26 +592,18 @@ export function JabzenUniverse() {
         onRequestVoice={handleSingleCoreActivate}
         onReturnToCore={() => setWorkspaceOpen(false)}
         memories={memories}
-        onAddMemory={(title, content, category) =>
-          setMemories((prev) => [
-            {
-              id: `m-${Date.now()}`,
-              category,
-              title,
-              content,
-              source: "User Direct Entry",
-              timestamp: "Now",
-              ownership: scope === "personal" ? "Personal Workspace" : "Professional Workspace",
-              confidence: 1.0,
-              confirmationStatus: "confirmed",
-              retentionPolicy: "session",
-            },
-            ...prev,
-          ])
-        }
-        onDeleteMemory={(id) => setMemories((prev) => prev.filter((m) => m.id !== id))}
+        onAddMemory={handleAddMemory}
+        onDeleteMemory={handleDeleteMemory}
         voiceNotice={voiceNotice}
         aiConfigured={aiConfigured}
+        databaseSchemaReady={databaseSchemaReady}
+        session={session}
+        activeWorkspaceId={activeWorkspaceId}
+        onSelectWorkspace={setActiveWorkspaceId}
+        onCreateWorkspace={handleCreateWorkspace}
+        onRefreshSession={refreshSessionAndHealth}
+        auditLogs={auditLogs}
+        dbErrorNotice={dbErrorNotice}
       />
     </main>
   );

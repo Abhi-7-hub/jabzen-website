@@ -1,0 +1,84 @@
+import { NextResponse } from "next/server";
+import {
+  recordAuditEvent,
+  requireAuthenticatedContext,
+  requireWorkspaceMembership,
+} from "@/lib/auth/guards";
+import { RecordConsentSchema } from "@/lib/validation/phase4";
+
+export async function GET() {
+  const auth = await requireAuthenticatedContext();
+  if (!auth.ok) return auth.response;
+
+  const { data, error } = await auth.supabase
+    .from("consent_records")
+    .select("id, user_id, workspace_id, consent_scope, granted, policy_version, granted_at, revoked_at, created_at")
+    .eq("user_id", auth.user.id)
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  if (error) {
+    return NextResponse.json({ error: "Failed to load consent records." }, { status: 500 });
+  }
+
+  return NextResponse.json({ consents: data ?? [] });
+}
+
+export async function POST(request: Request) {
+  const auth = await requireAuthenticatedContext();
+  if (!auth.ok) return auth.response;
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+  }
+
+  const parsed = RecordConsentSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Invalid consent payload." },
+      { status: 400 }
+    );
+  }
+
+  if (parsed.data.workspaceId) {
+    const membership = await requireWorkspaceMembership(
+      auth.supabase,
+      auth.user.id,
+      parsed.data.workspaceId
+    );
+    if (!membership.ok) return membership.response;
+  }
+
+  const now = new Date().toISOString();
+  const { data, error } = await auth.supabase
+    .from("consent_records")
+    .insert({
+      user_id: auth.user.id,
+      workspace_id: parsed.data.workspaceId ?? null,
+      consent_scope: parsed.data.consentScope,
+      granted: parsed.data.granted,
+      policy_version: parsed.data.policyVersion,
+      granted_at: parsed.data.granted ? now : null,
+      revoked_at: parsed.data.granted ? null : now,
+    })
+    .select("id, user_id, workspace_id, consent_scope, granted, policy_version, granted_at, revoked_at, created_at")
+    .single();
+
+  if (error || !data) {
+    return NextResponse.json({ error: "Unable to record consent." }, { status: 500 });
+  }
+
+  await recordAuditEvent(auth.supabase, {
+    userId: auth.user.id,
+    workspaceId: parsed.data.workspaceId ?? null,
+    action: parsed.data.granted ? "consent.granted" : "consent.revoked",
+    resourceType: "consent_record",
+    resourceId: data.id,
+    metadata: { scope: data.consent_scope, version: data.policy_version },
+  });
+
+  return NextResponse.json({ consent: data }, { status: 201 });
+}

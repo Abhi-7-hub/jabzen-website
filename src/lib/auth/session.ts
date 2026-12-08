@@ -8,6 +8,7 @@ export async function getVerifiedSession(): Promise<SessionStatus> {
       supabaseConfigured: false,
       authenticated: false,
       userId: null,
+      email: null,
       workspaces: [],
     };
   }
@@ -22,6 +23,7 @@ export async function getVerifiedSession(): Promise<SessionStatus> {
       supabaseConfigured: true,
       authenticated: false,
       userId: null,
+      email: null,
       workspaces: [],
     };
   }
@@ -54,6 +56,7 @@ export async function getVerifiedSession(): Promise<SessionStatus> {
     supabaseConfigured: true,
     authenticated: true,
     userId: user.id,
+    email: user.email ?? null,
     workspaces,
   };
 }
