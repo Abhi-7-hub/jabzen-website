@@ -34,8 +34,8 @@ cp .env.example .env.local
    - Set **Site URL** to `http://localhost:3000`
    - Add `http://localhost:3000/auth/callback` under **Redirect URLs**
 3. **SQL Migrations Status (Project `nppfnoymlbnrfgprfehe`):**
-   - Already applied cleanly: `0001_phase4_foundation.sql`, `0002_phase4_rls_hardening.sql`, `0003_phase4_advisor_hardening.sql`.
-   - Required next before Data API / `verify:rls` testing: apply `supabase/migrations/0004_phase4_table_grants.sql` (grants `authenticated` row privileges while revoking default `anon` / `TRUNCATE` privileges).
+   - Already applied cleanly: `0001_phase4_foundation.sql`, `0002_phase4_rls_hardening.sql`, `0003_phase4_advisor_hardening.sql`, `0004_phase4_table_grants.sql`.
+   - Required next before workspace creation / `verify:rls`: apply `supabase/migrations/0005_phase4_returning_select_fix.sql` (allows `INSERT ... RETURNING` owner visibility on `workspaces` and `organizations`).
 
 ## Step 4: Verify Security & Multi-Tenant Isolation
 ```sh

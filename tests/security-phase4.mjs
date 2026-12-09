@@ -86,6 +86,10 @@ test("0003 and 0004 hardening migrations relocate vector, isolate private helper
   const sql004 = readProjectFile("supabase/migrations/0004_phase4_table_grants.sql");
   assert.match(sql004, /REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, anon, authenticated/);
   assert.match(sql004, /GRANT SELECT, INSERT ON TABLE public\.audit_logs TO authenticated/);
+
+  const sql005 = readProjectFile("supabase/migrations/0005_phase4_returning_select_fix.sql");
+  assert.match(sql005, /workspaces_select_member[\s\S]*owner_id = \(select auth\.uid\(\)\)/);
+  assert.match(sql005, /orgs_select_member[\s\S]*owner_id = \(select auth\.uid\(\)\)/);
 });
 
 test("All protected API routes fail closed with requireAuthenticatedContext", () => {
