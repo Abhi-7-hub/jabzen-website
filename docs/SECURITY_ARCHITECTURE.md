@@ -41,9 +41,10 @@
 
 ---
 
-## 5. Phase 6 Semantic Memory & Credential Hardening (`0007` Draft)
+## 5. Phase 6 Semantic Memory & Credential Hardening (`0007` Applied `20261209193314`)
 
-- **RLS & `SECURITY INVOKER` Retrieval:** `public.memory_proposals` enforces RLS (`user_id = (select auth.uid()) AND private.is_workspace_member(workspace_id)`) with least-privilege `authenticated` grants. `public.search_memories_hybrid` and `public.mark_memories_retrieved` execute strictly as `SECURITY INVOKER` (`SET search_path = ''`, revoked from `PUBLIC, anon`) so Supabase tenant and `private` visibility policies always hold without service-role bypass.
+- **RLS & `SECURITY INVOKER` Retrieval:** `public.memory_proposals` enforces RLS (`user_id = (select auth.uid()) AND private.is_workspace_member(workspace_id)`) with least-privilege `authenticated` grants. `public.search_memories_hybrid` and `public.mark_memories_retrieved` execute strictly as `SECURITY INVOKER` (`prosecdef = false`, `SET search_path = ''`, revoked from `PUBLIC, anon`) so Supabase tenant and `private` visibility policies always hold without service-role bypass.
+- **Post-`0007` Supabase Advisor Status:** `0` DB schema/RLS/function findings; `1` pre-existing Auth warning (`auth_leaked_password_protection`); `16` Performance `unused_index` `INFO` notices (empty tables / new Phase 6 indexes; `0` missing FK index warnings).
 - **Incompatible Vector Guard:** `search_memories_hybrid` only computes cosine distance when `m.embedding_model` matches the query embedding model, and `OllamaEmbeddingAdapter` / `formatVectorLiteral` reject non-`768` vectors.
 - **Sensitive Credential Blocker (`src/lib/ai/embeddings/credential-guard.ts`):** Blocks API tokens (`AIza`, `sk-`, `sb_secret_`, `ghp_`), JWTs, private key blocks, and inline password/OTP/PIN assignments before DB persistence or cloud embedding calls.
 - **Hard Deletion Guarantee:** Deleting a `memory_records` row deletes the record and its `embedding` vector in the same row, immediately removing it from `HNSW` and full-text retrieval while leaving original `conversation_messages` untouched.
