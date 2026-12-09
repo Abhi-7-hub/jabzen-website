@@ -10,7 +10,7 @@
 - **Role-Targeted RLS Policies:** All policies target `TO authenticated`, evaluate `(select auth.uid())` once per query, enforce `WITH CHECK` tenant checks on `INSERT`/`UPDATE`, and separate read (`SELECT`) from write (`INSERT`/`UPDATE`/`DELETE`) policies.
 - **Extension Isolation:** `pgcrypto` and `vector` (`pgvector`) are isolated inside schema `extensions`.
 - **Table-Level SQL Grants (`0004_phase4_table_grants.sql`):** Supabase Data API separates SQL `GRANT` privileges from RLS. New tables inherited only `TRUNCATE`/`TRIGGER`/`REFERENCES` without DML verbs for `authenticated`. Migration `0004` revokes `PUBLIC` and `anon` table access and grants least-privilege verbs to `authenticated` (`SELECT, UPDATE` on `profiles`; `SELECT, INSERT` append-only on `audit_logs`; scoped DML on tenant tables).
-- **Supabase Advisor Status (Post-`0003`):** `0` Security `ERROR`/`WARN`s; `0` Performance `WARN`s; `41` `unused_index` `INFO` notices (justified and preserved because all tables currently hold `0` rows).
+- **Supabase Advisor & Live Auth Test Status (Post-`0005`):** `0` Security `ERROR`/`WARN`s; `0` Performance `WARN`s; `41` `unused_index` `INFO` notices (justified and preserved because all tables currently hold `0` rows). Rolled-back positive and negative SQL authorization tests verified `private.handle_new_user()`, `SECURITY INVOKER` `create_workspace_for_user()`, `memory_records` CRUD, append-only `audit_logs`, cross-tenant denial, shared `viewer` RBAC limits, and `anon` lockout.
 
 ---
 
