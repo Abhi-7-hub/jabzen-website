@@ -73,6 +73,21 @@ test("0002_phase4_rls_hardening.sql hardens search_path, policies, and stays non
   assert.match(sql002, /CREATE POLICY "audit_insert_self" ON public\.audit_logs[\s\S]*is_workspace_member\(workspace_id\)/);
 });
 
+test("0003 and 0004 hardening migrations relocate vector, isolate private helpers, and set least-privilege grants", () => {
+  const sql003 = readProjectFile("supabase/migrations/0003_phase4_advisor_hardening.sql");
+  const sql003NoComments = sql003.replace(/--.*$/gm, "");
+  assert.doesNotMatch(sql003NoComments, /\bDROP\s+TABLE\b/i);
+  assert.doesNotMatch(sql003NoComments, /\bTRUNCATE\b/i);
+  assert.match(sql003, /ALTER EXTENSION vector SET SCHEMA extensions/);
+  assert.match(sql003, /CREATE SCHEMA IF NOT EXISTS private/);
+  assert.match(sql003, /REVOKE ALL ON FUNCTION private\.handle_new_user\(\) FROM PUBLIC, anon, authenticated/);
+  assert.match(sql003, /FUNCTION public\.create_workspace_for_user[\s\S]*SECURITY INVOKER/);
+
+  const sql004 = readProjectFile("supabase/migrations/0004_phase4_table_grants.sql");
+  assert.match(sql004, /REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, anon, authenticated/);
+  assert.match(sql004, /GRANT SELECT, INSERT ON TABLE public\.audit_logs TO authenticated/);
+});
+
 test("All protected API routes fail closed with requireAuthenticatedContext", () => {
   const protectedRoutes = [
     "src/app/api/workspaces/route.ts",

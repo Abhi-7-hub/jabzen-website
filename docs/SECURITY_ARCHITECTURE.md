@@ -1,20 +1,25 @@
 # JABZEN AI — Security & Privacy Architecture (Updated Phase 4)
 
-## 1. Database-Level Isolation (Supabase RLS)
+## 1. Database-Level Isolation (Supabase RLS & Least-Privilege Grants)
 
-- **Every tenant table** (`profiles`, `organizations`, `workspaces`, `workspace_memberships`, `conversations`, `conversation_messages`, `projects`, `tasks`, `goals`, `daily_routines`, `relationships`, `memory_records`, `consent_records`, `integration_permissions`, `audit_logs`) enforces `ENABLE ROW LEVEL SECURITY`.
-- Helper functions (`public.is_workspace_member(ws_id)` and `public.has_workspace_role(ws_id, allowed_roles)`) evaluate `auth.uid()` inside PostgreSQL so cross-tenant reads/writes are rejected at the database engine layer even if application logic has a bug.
-- Personal memories (`visibility = 'private'`) are readable **only** when `owner_id = auth.uid()`.
-- Server routes verify sessions via `supabase.auth.getUser()` (server-checked JWT), never trusting unverified client tokens.
+- **Every tenant table** (all 19 tables in `public`) enforces `ENABLE ROW LEVEL SECURITY`.
+- **Internal Helpers in Non-Exposed `private` Schema (`0003_phase4_advisor_hardening.sql`):**
+  - `private.is_workspace_member(ws_id)`, `private.has_workspace_role(ws_id, allowed_roles)`, `private.is_org_member(org_id)`, `private.is_org_admin(org_id)`, and `private.handle_new_user()` run with `SECURITY DEFINER`, `SET search_path = ''`, and `(select auth.uid())` InitPlan caching.
+  - Because they reside in `private`, PostgREST does not expose them over `/rest/v1/rpc/*`. Direct `EXECUTE` on `private.handle_new_user()` is revoked from `PUBLIC`, `anon`, and `authenticated`.
+- **`SECURITY INVOKER` Public RPCs:** `public.create_workspace_for_user(...)` and `public.match_memory_records(...)` run as `SECURITY INVOKER` with `SET search_path = ''` so PostgreSQL enforces caller RLS on every statement.
+- **Role-Targeted RLS Policies:** All policies target `TO authenticated`, evaluate `(select auth.uid())` once per query, enforce `WITH CHECK` tenant checks on `INSERT`/`UPDATE`, and separate read (`SELECT`) from write (`INSERT`/`UPDATE`/`DELETE`) policies.
+- **Extension Isolation:** `pgcrypto` and `vector` (`pgvector`) are isolated inside schema `extensions`.
+- **Table-Level SQL Grants (`0004_phase4_table_grants.sql`):** Supabase Data API separates SQL `GRANT` privileges from RLS. New tables inherited only `TRUNCATE`/`TRIGGER`/`REFERENCES` without DML verbs for `authenticated`. Migration `0004` revokes `PUBLIC` and `anon` table access and grants least-privilege verbs to `authenticated` (`SELECT, UPDATE` on `profiles`; `SELECT, INSERT` append-only on `audit_logs`; scoped DML on tenant tables).
+- **Supabase Advisor Status (Post-`0003`):** `0` Security `ERROR`/`WARN`s; `0` Performance `WARN`s; `41` `unused_index` `INFO` notices (justified and preserved because all tables currently hold `0` rows).
 
 ---
 
-## 2. Secret & Credential Hygiene
+## 2. Application & Auth Boundary Hygiene
 
-- `.env`, `.env.local`, and `.env.*.local` are excluded from Git in `.gitignore` and blocked from HTTP access in `.htaccess`.
-- Only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (explicitly designed for browser RLS clients) use `NEXT_PUBLIC_`.
-- `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, and OAuth tokens are strictly server-only (`process.env`).
-- Never paste secrets into chat prompts or commit real keys into `.env.example` or `portfolio-data.json`.
+- **HTTP Security Headers (`next.config.ts`):** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), geolocation=(), microphone=(self)`.
+- **Open-Redirect Prevention:** `src/lib/security/redirect.ts` (`safeRedirectPath`) validates `/auth/callback` `next` targets to allow single-slash relative paths only.
+- **Fail-Closed API Guards (`src/lib/auth/guards.ts`):** Protected routes call `supabase.auth.getUser()` server-side (`HTTP 401`), verify workspace roles (`HTTP 403`), and return `HTTP 503` when `.env.local` is unconfigured.
+- **Secret Hygiene:** `.env`, `.env.local`, and `.env.*.local` are excluded from Git (`.gitignore`) and blocked in `.htaccess` (alongside `supabase/`, `src/`, `docs/`, `node_modules/`). `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, and `OPENAI_API_KEY` remain strictly server-only.
 
 ---
 

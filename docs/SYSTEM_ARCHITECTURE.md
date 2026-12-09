@@ -15,16 +15,17 @@ To maximize security and keep development cost at **₹0**, JABZEN AI consolidat
                                      │ HTTPS + HTTP-only Session Cookies
 ┌────────────────────────────────────▼────────────────────────────────────┐
 │                NEXT.JS APP ROUTER & SECURITY BOUNDARY                   │
-│  /api/health · /api/auth/session · /auth/callback · /api/ai/chat        │
-│  Zod Validation · Sliding-Window Rate Limiter · AbortController Timeout │
+│  src/middleware.ts · /api/health · /api/auth/session · /auth/callback   │
+│  /api/workspaces · /api/memories · /api/preferences · /api/consents     │
+│  /api/audit · /api/ai/chat · Zod · Rate Limiter · Security Headers      │
 └──────────────┬──────────────────────────────────────────┬───────────────┘
                │                                          │
                ▼                                          ▼
 ┌──────────────────────────────┐        ┌─────────────────────────────────┐
 │ SUPABASE POSTGRES + AUTH     │        │ PROVIDER-INDEPENDENT AI ADAPTER │
-│ • Auth (Magic Link / OAuth)  │        │ • Gemini API (Free Cloud Tier)  │
-│ • RLS Tenant Isolation       │        │ • Ollama (Local M1 Fallback)    │
-│ • 13 Memory Scopes + pgvector│        │ • OpenAI-Compatible API         │
+│ • Auth (Magic Link / Pass)   │        │ • Gemini API (Free Cloud Tier)  │
+│ • private.* RLS + Grants     │        │ • Ollama (Local M1 Fallback)    │
+│ • 13 Memory Scopes + vectors │        │ • OpenAI-Compatible API         │
 │ • Audit Logs & Consent       │        │ • Honest 503 if unconfigured    │
 └──────────────────────────────┘        └─────────────────────────────────┘
 ```
@@ -33,11 +34,11 @@ To maximize security and keep development cost at **₹0**, JABZEN AI consolidat
 
 ## 2. Multi-Tenant & Personal Digital Twin Data Model
 
-Defined in `supabase/migrations/0001_phase4_foundation.sql`:
+Defined across migrations `0001_phase4_foundation.sql` through `0004_phase4_table_grants.sql`:
 - **Identity & Workspaces:** `profiles` → `workspaces` (`personal` | `professional`) → `organizations` → `teams` → `workspace_memberships` (`owner`, `admin`, `manager`, `member`, `client_approver`, `viewer`).
-- **Auto-Provisioning:** New authenticated users receive an isolated `Personal Intelligence` workspace automatically via `handle_new_user()`.
-- **Persistent Intelligence Memory (`memory_records`):** 13 categories (`personal`, `professional`, `preference`, `conversation`, `project`, `task`, `goal`, `routine`, `relationship`, `decision`, `feedback`, `confirmed_fact`, `unconfirmed_info`) with `source`, `owner_id`, `confidence`, `confirmation_status`, `visibility`, `retention_policy`, `consent_id`, `expires_at`, and `embedding vector(768)` for future `pgvector` semantic retrieval.
-- **Governance:** `consent_records`, `integration_permissions`, and immutable `audit_logs`.
+- **Auto-Provisioning & Creation:** New authenticated users receive an isolated `Personal Intelligence` workspace automatically via `private.handle_new_user()`. Additional workspaces use `public.create_workspace_for_user(...)` (`SECURITY INVOKER`).
+- **Persistent Intelligence Memory (`memory_records`):** 13 categories (`personal`, `professional`, `preference`, `conversation`, `project`, `task`, `goal`, `routine`, `relationship`, `decision`, `feedback`, `confirmed_fact`, `unconfirmed_info`) with `source`, `owner_id`, `confidence`, `confirmation_status`, `visibility`, `retention_policy`, `consent_id`, `expires_at`, and `embedding extensions.vector(768)` (`match_memory_records`).
+- **Governance:** `consent_records`, `integration_permissions`, and append-only `audit_logs`.
 
 ---
 
