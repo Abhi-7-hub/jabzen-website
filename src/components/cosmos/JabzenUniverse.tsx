@@ -5,6 +5,7 @@ import { GalaxyCanvas } from "@/components/cosmos/GalaxyCanvas";
 import { LivingCore } from "@/components/cosmos/LivingCore";
 import { JabzenWorkspace } from "@/components/workspace/JabzenWorkspace";
 import { INITIAL_MEMORIES } from "@/lib/workspace-data";
+import type { AiAvailabilityStatus } from "@/lib/ai/types";
 import type {
   DbAuditLogRecord,
   DbMemoryRecord,
@@ -72,6 +73,8 @@ export function JabzenUniverse() {
   const [micGranted, setMicGranted] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
+  const [aiProviderStatus, setAiProviderStatus] = useState<AiAvailabilityStatus | null>(null);
+  const [aiModel, setAiModel] = useState<string | null>(null);
   const [databaseSchemaReady, setDatabaseSchemaReady] = useState<boolean | null>(null);
   const [isSending, setIsSending] = useState(false);
 
@@ -120,10 +123,14 @@ export function JabzenUniverse() {
       const healthData = (await healthRes.json()) as {
         connections?: {
           aiProviderConfigured?: boolean;
+          aiProviderStatus?: AiAvailabilityStatus;
+          aiModel?: string | null;
           databaseSchemaReady?: boolean | null;
         };
       };
       setAiConfigured(Boolean(healthData?.connections?.aiProviderConfigured));
+      setAiProviderStatus(healthData?.connections?.aiProviderStatus ?? null);
+      setAiModel(healthData?.connections?.aiModel ?? null);
       setDatabaseSchemaReady(healthData?.connections?.databaseSchemaReady ?? null);
 
       const sessionData = (await sessionRes.json()) as SessionStatus;
@@ -258,6 +265,11 @@ export function JabzenUniverse() {
       const trimmed = text.trim();
       if (!trimmed || isSending) return;
 
+      const historyPayload = messages
+        .filter((turn) => turn.timestamp !== "System Notice" && turn.timestamp !== "Network Error")
+        .slice(-10)
+        .map((turn) => ({ role: turn.role, content: turn.content }));
+
       setMessages((prev) => [
         ...prev,
         { id: `u-${Date.now()}`, role: "user", content: trimmed, timestamp: "Now" },
@@ -269,33 +281,57 @@ export function JabzenUniverse() {
         const response = await fetch("/api/ai/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: trimmed, scope, language }),
+          body: JSON.stringify({
+            message: trimmed,
+            scope,
+            language,
+            history: historyPayload,
+          }),
         });
         const data = (await response.json()) as {
           configured?: boolean;
+          code?: string;
           reply?: string;
           provider?: string;
           model?: string;
+          truncated?: boolean;
           message?: string;
           error?: string;
         };
 
         setAiConfigured(Boolean(data.configured));
+        if (response.ok) {
+          setAiProviderStatus("available");
+          if (data.model) setAiModel(data.model);
+        } else if (response.status === 429) {
+          setAiProviderStatus("quota_exceeded");
+        } else if (data.code === "configuration_required") {
+          setAiProviderStatus("not_configured");
+        } else if (response.status >= 500) {
+          setAiProviderStatus("degraded");
+        }
+
+        const contentText = data.reply
+          ? data.truncated
+            ? `${data.reply}\n\n[Output limit reached — ask me to continue if needed.]`
+            : data.reply
+          : data.message || data.error || `Server responded with HTTP ${response.status}.`;
+
         setMessages((prev) => [
           ...prev,
           {
             id: `sys-${Date.now()}`,
             role: "assistant",
-            content:
-              data.reply ||
-              data.message ||
-              data.error ||
-              `Server responded with HTTP ${response.status}.`,
-            timestamp: data.reply && data.provider ? `${data.provider}` : "System Notice",
+            content: contentText,
+            timestamp:
+              data.reply && data.provider
+                ? `${data.provider}${data.model ? ` · ${data.model}` : ""}`
+                : "System Notice",
           },
         ]);
         setCoreState(response.ok ? "completed" : "attention");
       } catch {
+        setAiProviderStatus("unreachable");
         setMessages((prev) => [
           ...prev,
           {
@@ -315,7 +351,7 @@ export function JabzenUniverse() {
         }, 1600);
       }
     },
-    [scope, language, isSending]
+    [scope, language, isSending, messages]
   );
 
   const beginVoiceSession = useCallback(() => {
@@ -596,6 +632,8 @@ export function JabzenUniverse() {
         onDeleteMemory={handleDeleteMemory}
         voiceNotice={voiceNotice}
         aiConfigured={aiConfigured}
+        aiProviderStatus={aiProviderStatus}
+        aiModel={aiModel}
         databaseSchemaReady={databaseSchemaReady}
         session={session}
         activeWorkspaceId={activeWorkspaceId}

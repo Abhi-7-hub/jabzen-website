@@ -110,6 +110,21 @@ test("All protected API routes fail closed with requireAuthenticatedContext", ()
   assert.match(guardsSrc, /status: 401/);
   assert.match(guardsSrc, /status: 403/);
   assert.match(guardsSrc, /status: 503/);
+
+  const chatSrc = readProjectFile("src/app/api/ai/chat/route.ts");
+  assert.match(chatSrc, /session\.supabaseConfigured && !session\.authenticated/);
+  assert.match(chatSrc, /status: 401/);
+});
+
+test("Gemini adapter joins multi-part replies, retries transient failures, and redacts keys in logs", () => {
+  const geminiSrc = readProjectFile("src/lib/ai/providers/gemini.ts");
+  assert.match(geminiSrc, /!part\.thought && typeof part\.text === "string"/);
+  assert.match(geminiSrc, /withTransientRetry/);
+  assert.match(geminiSrc, /\[REDACTED\]/);
+
+  const healthSrc = readProjectFile("src/app/api/health/route.ts");
+  assert.match(healthSrc, /aiProviderConfigured/);
+  assert.match(healthSrc, /aiProviderStatus/);
 });
 
 test("Security headers, .htaccess exclusions, and .gitignore env exclusions remain intact", () => {

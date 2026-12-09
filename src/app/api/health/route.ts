@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
+import { getActiveAiAvailability } from "@/lib/ai/orchestrator";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { getSystemConfigStatus } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function GET() {
   const config = getSystemConfigStatus();
-  const session = await getVerifiedSession();
+  const [session, aiAvailability] = await Promise.all([
+    getVerifiedSession(),
+    getActiveAiAvailability(),
+  ]);
 
   let databaseSchemaReady: boolean | null = null;
   if (config.supabaseConfigured) {
@@ -13,7 +17,6 @@ export async function GET() {
       const supabase = await createSupabaseServerClient();
       if (supabase) {
         const { error } = await supabase.from("workspaces").select("id", { head: true }).limit(1);
-        // PostgREST returns PGRST205 / 42P01 when tables do not exist yet; zero rows with RLS returns null error.
         databaseSchemaReady = !error || !["PGRST205", "42P01"].includes(error.code ?? "");
       }
     } catch {
@@ -30,6 +33,10 @@ export async function GET() {
       databaseSchemaReady,
       authenticated: session.authenticated,
       aiProviderConfigured: config.anyAiConfigured,
+      aiProviderStatus: aiAvailability.status,
+      aiActiveProvider: aiAvailability.provider ?? null,
+      aiModel: aiAvailability.model ?? null,
+      aiAvailabilityDetail: aiAvailability.detail ?? null,
       aiProviders: config.providers,
       providerMode: config.selectedProviderMode,
     },

@@ -36,8 +36,21 @@ export async function POST(request: Request) {
   }
 
   const session = await getVerifiedSession();
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const clientKey = session.userId || forwarded || "local-anonymous";
+
+  // Security gate: when Supabase Auth is configured, require a signed-in user so
+  // unauthenticated callers cannot drain the owner's server-side AI API quota.
+  if (session.supabaseConfigured && !session.authenticated) {
+    return NextResponse.json(
+      {
+        configured: true,
+        code: "unauthorized",
+        message: "Sign in under Account & Security to chat with JABZEN AI (protects your API quota).",
+      },
+      { status: 401 }
+    );
+  }
+
+  const clientKey = session.userId ? `user:${session.userId}` : "local-anonymous";
 
   const result = await runAiCompletion(
     {
@@ -67,6 +80,8 @@ export async function POST(request: Request) {
     provider: result.provider,
     model: result.model,
     reply: result.reply,
+    finishReason: result.finishReason,
+    truncated: result.truncated ?? false,
     usage: result.usage,
   });
 }

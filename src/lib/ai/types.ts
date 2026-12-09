@@ -1,5 +1,20 @@
 export type AiProviderId = "ollama" | "gemini" | "openai";
 
+export type AiAvailabilityStatus =
+  | "not_configured"
+  | "available"
+  | "degraded"
+  | "quota_exceeded"
+  | "unreachable";
+
+export interface AiAvailabilityReport {
+  status: AiAvailabilityStatus;
+  provider?: AiProviderId;
+  model?: string;
+  checkedAt: number;
+  detail?: string;
+}
+
 export interface AiMessageInput {
   role: "system" | "user" | "assistant";
   content: string;
@@ -25,22 +40,29 @@ export type AiOrchestrationResult =
       provider: AiProviderId;
       model: string;
       reply: string;
+      finishReason?: string;
+      truncated?: boolean;
       usage?: AiUsageMetrics;
     }
   | {
       ok: false;
-      status: 400 | 429 | 502 | 503 | 504;
+      status: 400 | 401 | 422 | 429 | 502 | 503 | 504;
       code:
+        | "unauthorized"
         | "invalid_request"
         | "rate_limited"
         | "configuration_required"
+        | "provider_unavailable"
+        | "content_blocked"
         | "provider_timeout"
         | "provider_error";
       message: string;
+      retryable?: boolean;
     };
 
 export interface AiProviderAdapter {
   id: AiProviderId;
   isConfigured: () => boolean;
   complete: (req: AiCompletionRequest, timeoutMs: number) => Promise<AiOrchestrationResult>;
+  checkAvailability?: (timeoutMs?: number) => Promise<AiAvailabilityReport>;
 }

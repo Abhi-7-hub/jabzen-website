@@ -21,6 +21,7 @@ import {
 import { JabzenLogo } from "@/components/brand/JabzenLogo";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { PORTFOLIO_DATA } from "@/lib/workspace-data";
+import type { AiAvailabilityStatus } from "@/lib/ai/types";
 import type {
   DbAuditLogRecord,
   SessionStatus,
@@ -56,6 +57,8 @@ interface JabzenWorkspaceProps {
   onDeleteMemory: (id: string) => void;
   voiceNotice: string | null;
   aiConfigured: boolean | null;
+  aiProviderStatus: AiAvailabilityStatus | null;
+  aiModel: string | null;
   databaseSchemaReady: boolean | null;
   session: SessionStatus;
   activeWorkspaceId: string | null;
@@ -99,6 +102,8 @@ export function JabzenWorkspace({
   onDeleteMemory,
   voiceNotice,
   aiConfigured,
+  aiProviderStatus,
+  aiModel,
   databaseSchemaReady,
   session,
   activeWorkspaceId,
@@ -439,11 +444,30 @@ export function JabzenWorkspace({
                     SCOPE: {activeWorkspace ? `${activeWorkspace.name} (${activeWorkspace.type})` : scope === "personal" ? "Personal" : "Professional · IGPL"}
                   </span>
                   <span>
-                    {aiConfigured === true
-                      ? "Server AI Connected"
-                      : "AI Provider Waiting (Quota / Key Pending)"}
+                    {aiProviderStatus === "available"
+                      ? `AI Available · ${aiModel || "Verified"}`
+                      : aiProviderStatus === "quota_exceeded"
+                        ? "AI Key Configured · Rate / Quota Limited"
+                        : aiProviderStatus === "degraded" || aiProviderStatus === "unreachable"
+                          ? "AI Key Configured · Temporarily Unavailable"
+                          : aiConfigured === true
+                            ? "AI Configured · Checking Availability..."
+                            : "AI Provider Not Configured"}
                   </span>
                 </div>
+
+                {session.supabaseConfigured && !session.authenticated && (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200">
+                    <span>Sign in required before AI requests can consume server API quota.</span>
+                    <button
+                      type="button"
+                      onClick={() => setActivePanel("settings")}
+                      className="rounded-lg border border-amber-400/40 px-2.5 py-1 text-[11px] font-mono text-amber-100 hover:bg-amber-500/20"
+                    >
+                      Open Account &amp; Security
+                    </button>
+                  </div>
+                )}
 
                 {messages.length === 0 ? (
                   <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 text-xs sm:text-sm text-slate-400 leading-relaxed">
