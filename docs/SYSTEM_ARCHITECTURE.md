@@ -16,8 +16,9 @@ To maximize security and keep development cost at **₹0**, JABZEN AI consolidat
 ┌────────────────────────────────────▼────────────────────────────────────┐
 │                NEXT.JS APP ROUTER & SECURITY BOUNDARY                   │
 │  src/middleware.ts · /api/health · /api/auth/session · /auth/callback   │
-│  /api/workspaces · /api/memories · /api/preferences · /api/consents     │
-│  /api/audit · /api/ai/chat · Zod · Rate Limiter · Security Headers      │
+│  /api/workspaces · /api/conversations · /api/ai/chat/stream (SSE)       │
+│  /api/memories · /api/preferences · /api/consents · /api/audit          │
+│  context-builder.ts (Budgeting + Untrusted Fencing) · Rate Limiter      │
 └──────────────┬──────────────────────────────────────────┬───────────────┘
                │                                          │
                ▼                                          ▼

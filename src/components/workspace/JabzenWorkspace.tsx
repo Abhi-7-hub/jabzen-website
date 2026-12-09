@@ -5,25 +5,35 @@ import {
   ArrowUp,
   BrainCircuit,
   Building2,
+  Check,
+  Copy,
   Download,
   ExternalLink,
+  History,
   Layers,
   Lock,
   LogOut,
   Mic,
   MicOff,
   Minimize2,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
   ShieldCheck,
   SlidersHorizontal,
+  Square,
   Trash2,
   X,
 } from "lucide-react";
 import { JabzenLogo } from "@/components/brand/JabzenLogo";
+import { MarkdownMessage } from "@/components/workspace/MarkdownMessage";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { PORTFOLIO_DATA } from "@/lib/workspace-data";
 import type { AiAvailabilityStatus } from "@/lib/ai/types";
 import type {
   DbAuditLogRecord,
+  DbConversation,
   SessionStatus,
 } from "@/types/database";
 import type {
@@ -50,6 +60,16 @@ interface JabzenWorkspaceProps {
   messages: ChatTurn[];
   isSending: boolean;
   onSendMessage: (text: string) => void;
+  onStopStreaming: () => void;
+  onRetryMessage: (assistantMsgId: string) => void;
+  conversations: DbConversation[];
+  activeConversationId: string | null;
+  conversationSearch: string;
+  onNewConversation: () => void;
+  onSelectConversation: (convId: string) => void;
+  onRenameConversation: (convId: string, title: string) => Promise<void>;
+  onDeleteConversation: (convId: string) => Promise<void>;
+  onSearchConversations: (q: string) => void;
   onRequestVoice: () => void;
   onReturnToCore: () => void;
   memories: MemoryRecord[];
@@ -95,6 +115,16 @@ export function JabzenWorkspace({
   messages,
   isSending,
   onSendMessage,
+  onStopStreaming,
+  onRetryMessage,
+  conversations,
+  activeConversationId,
+  conversationSearch,
+  onNewConversation,
+  onSelectConversation,
+  onRenameConversation,
+  onDeleteConversation,
+  onSearchConversations,
   onRequestVoice,
   onReturnToCore,
   memories,
@@ -129,6 +159,16 @@ export function JabzenWorkspace({
   const [newWsName, setNewWsName] = useState("");
   const [newWsType, setNewWsType] = useState<"personal" | "professional">("professional");
   const [wsNotice, setWsNotice] = useState<string | null>(null);
+
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages.length, isSending]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -437,13 +477,22 @@ export function JabzenWorkspace({
           )}
 
           {activePanel === "conversation" && (
-            <div className="h-full flex flex-col justify-between gap-4">
-              <div className="space-y-3 overflow-y-auto pr-1">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 font-mono">
+            <div className="h-full flex flex-col justify-between gap-3">
+              {/* Minimal Conversation Status & Controls Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 font-mono shrink-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <span>
                     SCOPE: {activeWorkspace ? `${activeWorkspace.name} (${activeWorkspace.type})` : scope === "personal" ? "Personal" : "Professional · IGPL"}
                   </span>
-                  <span>
+                  {session.authenticated && (
+                    <span className="text-emerald-400/90">
+                      · {activeConversationId ? "Saved" : "Ready"}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="hidden sm:inline">
                     {aiProviderStatus === "available"
                       ? `AI Available · ${aiModel || "Verified"}`
                       : aiProviderStatus === "quota_exceeded"
@@ -454,11 +503,146 @@ export function JabzenWorkspace({
                             ? "AI Configured · Checking Availability..."
                             : "AI Provider Not Configured"}
                   </span>
-                </div>
 
+                  {session.authenticated && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setHistoryOpen((v) => !v)}
+                        aria-expanded={historyOpen}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] transition-colors ${
+                          historyOpen
+                            ? "border-indigo-400/50 bg-indigo-500/20 text-indigo-100"
+                            : "border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700"
+                        }`}
+                      >
+                        <History className="h-3 w-3" />
+                        <span>History ({conversations.length})</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSending}
+                        onClick={() => {
+                          onNewConversation();
+                          setHistoryOpen(false);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1 text-[10px] text-slate-300 hover:border-indigo-400/40 disabled:opacity-50"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>New</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Contextual Workspace Conversation History Panel */}
+              {historyOpen && session.authenticated && (
+                <div className="rounded-2xl border border-slate-800 bg-[#050814]/95 p-3 space-y-2 shrink-0 max-h-56 overflow-y-auto">
+                  <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5">
+                    <Search className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                    <label htmlFor="conv-search" className="sr-only">
+                      Search conversations
+                    </label>
+                    <input
+                      id="conv-search"
+                      value={conversationSearch}
+                      onChange={(e) => onSearchConversations(e.target.value)}
+                      placeholder="Search conversations in this workspace..."
+                      className="flex-1 bg-transparent text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none"
+                    />
+                  </div>
+
+                  {conversations.length === 0 ? (
+                    <p className="text-[11px] text-slate-500 py-1">
+                      No saved conversations in this workspace yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-1">
+                      {conversations.map((conv) => (
+                        <div
+                          key={conv.id}
+                          className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs border ${
+                            conv.id === activeConversationId
+                              ? "border-indigo-400/40 bg-indigo-500/15 text-indigo-100"
+                              : "border-slate-800/80 bg-slate-900/40 text-slate-300 hover:border-slate-700"
+                          }`}
+                        >
+                          {renamingId === conv.id ? (
+                            <form
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                await onRenameConversation(conv.id, renameDraft);
+                                setRenamingId(null);
+                              }}
+                              className="flex-1 flex items-center gap-1.5"
+                            >
+                              <input
+                                value={renameDraft}
+                                onChange={(e) => setRenameDraft(e.target.value)}
+                                className="flex-1 rounded border border-indigo-400/40 bg-[#040712] px-2 py-0.5 text-xs text-slate-100"
+                                autoFocus
+                              />
+                              <button
+                                type="submit"
+                                className="text-[10px] font-mono text-emerald-300 px-1.5"
+                              >
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setRenamingId(null)}
+                                className="text-[10px] font-mono text-slate-400"
+                              >
+                                Cancel
+                              </button>
+                            </form>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onSelectConversation(conv.id);
+                                  setHistoryOpen(false);
+                                }}
+                                className="flex-1 text-left truncate"
+                              >
+                                {conv.title || "Untitled conversation"}
+                              </button>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  aria-label={`Rename ${conv.title || "conversation"}`}
+                                  onClick={() => {
+                                    setRenamingId(conv.id);
+                                    setRenameDraft(conv.title || "");
+                                  }}
+                                  className="text-slate-500 hover:text-indigo-300 p-0.5"
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Delete ${conv.title || "conversation"}`}
+                                  onClick={() => void onDeleteConversation(conv.id)}
+                                  className="text-slate-500 hover:text-rose-400 p-0.5"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex-1 space-y-3 overflow-y-auto pr-1 min-h-0">
                 {session.supabaseConfigured && !session.authenticated && (
                   <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200">
-                    <span>Sign in required before AI requests can consume server API quota.</span>
+                    <span>Sign in required before AI requests can consume server API quota or save conversation history.</span>
                     <button
                       type="button"
                       onClick={() => setActivePanel("settings")}
@@ -471,31 +655,88 @@ export function JabzenWorkspace({
 
                 {messages.length === 0 ? (
                   <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 text-xs sm:text-sm text-slate-400 leading-relaxed">
-                    Minimal conversation workspace active. Messages sent here hit the server-side{" "}
-                    <code className="font-mono text-indigo-300">/api/ai/chat</code> endpoint directly —
-                    no simulated AI replies are generated when an AI provider key or quota is not connected.
+                    {session.authenticated
+                      ? `Ready in ${activeWorkspace?.name || "Workspace"}. Start a conversation — messages stream in real time and save securely to PostgreSQL.`
+                      : "Minimal conversation workspace active. Sign in under Account & Security to stream responses and save persistent workspace conversations."}
                   </div>
                 ) : (
                   messages.map((turn) => (
                     <div
                       key={turn.id}
-                      className={`rounded-2xl px-4 py-3 text-sm leading-relaxed max-w-[88%] ${
+                      className={`rounded-2xl px-4 py-3 text-sm leading-relaxed max-w-[90%] ${
                         turn.role === "user"
                           ? "ml-auto bg-indigo-600/20 border border-indigo-400/30 text-slate-100"
                           : "mr-auto bg-slate-900/75 border border-slate-800/90 text-slate-300"
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-4 mb-1 font-mono text-[10px] text-slate-400">
-                        <span>{turn.role === "user" ? "You" : "JABZEN System"}</span>
+                      <div className="flex items-center justify-between gap-4 mb-1.5 font-mono text-[10px] text-slate-400">
+                        <span className="flex items-center gap-2">
+                          <span>{turn.role === "user" ? "You" : "JABZEN"}</span>
+                          {turn.status === "streaming" && (
+                            <span className="text-sky-300">Streaming...</span>
+                          )}
+                          {turn.status === "interrupted" && (
+                            <span className="text-amber-300">Interrupted</span>
+                          )}
+                          {typeof turn.memoriesUsedCount === "number" && turn.memoriesUsedCount > 0 && (
+                            <span className="text-indigo-300">
+                              · {turn.memoriesUsedCount} memory context
+                            </span>
+                          )}
+                        </span>
                         <span>{turn.timestamp}</span>
                       </div>
-                      <p className="whitespace-pre-line">{turn.content}</p>
+
+                      {turn.role === "assistant" ? (
+                        <MarkdownMessage content={turn.content} />
+                      ) : (
+                        <p className="whitespace-pre-line">{turn.content}</p>
+                      )}
+
+                      {turn.role === "assistant" && turn.status !== "streaming" && (
+                        <div className="mt-2 pt-1.5 border-t border-slate-800/60 flex items-center gap-3 font-mono text-[10px] text-slate-400">
+                          {turn.content && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(turn.content);
+                                  setCopiedTurnId(turn.id);
+                                  window.setTimeout(() => setCopiedTurnId(null), 1500);
+                                } catch {
+                                  // Clipboard unavailable
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 hover:text-slate-200 transition-colors"
+                            >
+                              {copiedTurnId === turn.id ? (
+                                <Check className="h-3 w-3 text-emerald-400" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                              <span>{copiedTurnId === turn.id ? "Copied" : "Copy"}</span>
+                            </button>
+                          )}
+                          {session.authenticated && !turn.id.startsWith("sys-") && !turn.id.startsWith("err-") && (
+                            <button
+                              type="button"
+                              disabled={isSending}
+                              onClick={() => void onRetryMessage(turn.id)}
+                              className="inline-flex items-center gap-1 hover:text-indigo-300 disabled:opacity-40 transition-colors"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              <span>Retry</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))
                 )}
+                <div ref={messagesEndRef} />
               </div>
 
-              <div className="space-y-2 pt-2 border-t border-slate-800/60">
+              <div className="space-y-2 pt-2 border-t border-slate-800/60 shrink-0">
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -513,7 +754,7 @@ export function JabzenWorkspace({
                     autoFocus
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
-                    placeholder="Send a message to /api/ai/chat..."
+                    placeholder="Message JABZEN..."
                     className="flex-1 bg-transparent text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
                   />
                   <button
@@ -532,14 +773,24 @@ export function JabzenWorkspace({
                       <Mic className="h-4 w-4" />
                     )}
                   </button>
-                  <button
-                    type="submit"
-                    disabled={isSending}
-                    aria-label="Send message"
-                    className="rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 p-2 text-white transition-colors"
-                  >
-                    <ArrowUp className="h-4 w-4" />
-                  </button>
+                  {isSending ? (
+                    <button
+                      type="button"
+                      onClick={onStopStreaming}
+                      aria-label="Stop generation"
+                      className="rounded-xl bg-rose-600/80 hover:bg-rose-500 p-2 text-white transition-colors"
+                    >
+                      <Square className="h-4 w-4" />
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      aria-label="Send message"
+                      className="rounded-xl bg-indigo-600 hover:bg-indigo-500 p-2 text-white transition-colors"
+                    >
+                      <ArrowUp className="h-4 w-4" />
+                    </button>
+                  )}
                 </form>
 
                 {voiceNotice && (

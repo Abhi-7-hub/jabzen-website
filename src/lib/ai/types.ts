@@ -60,9 +60,19 @@ export type AiOrchestrationResult =
       retryable?: boolean;
     };
 
+export interface AiStreamCallbacks {
+  onDelta: (textChunk: string) => void;
+}
+
 export interface AiProviderAdapter {
   id: AiProviderId;
   isConfigured: () => boolean;
   complete: (req: AiCompletionRequest, timeoutMs: number) => Promise<AiOrchestrationResult>;
+  streamComplete?: (
+    req: AiCompletionRequest,
+    timeoutMs: number,
+    callbacks: AiStreamCallbacks,
+    signal?: AbortSignal
+  ) => Promise<AiOrchestrationResult>;
   checkAvailability?: (timeoutMs?: number) => Promise<AiAvailabilityReport>;
 }

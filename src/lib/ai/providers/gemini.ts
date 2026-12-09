@@ -5,6 +5,8 @@ import type {
   AiCompletionRequest,
   AiOrchestrationResult,
   AiProviderAdapter,
+  AiStreamCallbacks,
+  AiUsageMetrics,
 } from "@/lib/ai/types";
 
 interface GeminiPart {
@@ -336,5 +338,268 @@ export const geminiProvider: AiProviderAdapter = {
       },
       { maxRetries: candidatesQueue.length - 1, baseDelayMs: 350, totalBudgetMs: timeoutMs }
     );
+  },
+
+  async streamComplete(
+    req: AiCompletionRequest,
+    timeoutMs: number,
+    callbacks: AiStreamCallbacks,
+    signal?: AbortSignal
+  ): Promise<AiOrchestrationResult> {
+    const env = getServerEnv();
+    const apiKey = env.GEMINI_API_KEY || "";
+    const primaryModel = env.GEMINI_MODEL || DEFAULT_PRIMARY_MODEL;
+
+    if (!apiKey) {
+      return {
+        ok: false,
+        status: 503,
+        code: "configuration_required",
+        message: "Gemini API is not configured. Set GEMINI_API_KEY in .env.local.",
+      };
+    }
+
+    const systemInstruction = req.messages
+      .filter((m) => m.role === "system")
+      .map((m) => m.content)
+      .join("\n\n");
+
+    const contents = req.messages
+      .filter((m) => m.role !== "system")
+      .map((m) => ({
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: m.content }],
+      }));
+
+    const candidatesQueue = [
+      primaryModel,
+      ...FREE_TIER_FALLBACK_MODELS.filter((m) => m !== primaryModel),
+    ];
+
+    let emittedAnyDelta = false;
+    let accumulated = "";
+    let lastUsage: AiUsageMetrics | undefined;
+    let lastFinishReason: string | undefined;
+
+    for (let attempt = 0; attempt < candidatesQueue.length; attempt++) {
+      if (signal?.aborted) {
+        return {
+          ok: true,
+          provider: "gemini",
+          model: candidatesQueue[Math.max(0, attempt - 1)],
+          reply: accumulated.trim(),
+          finishReason: "ABORTED",
+          truncated: true,
+          usage: lastUsage,
+        };
+      }
+
+      const model = candidatesQueue[attempt];
+      const attemptController = new AbortController();
+      const timeoutHandle = setTimeout(() => attemptController.abort(), Math.min(timeoutMs, 25000));
+      const onExternalAbort = () => attemptController.abort();
+      signal?.addEventListener("abort", onExternalAbort, { once: true });
+
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:streamGenerateContent?alt=sse`;
+
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
+          signal: attemptController.signal,
+          body: JSON.stringify({
+            ...(systemInstruction
+              ? { systemInstruction: { parts: [{ text: systemInstruction }] } }
+              : {}),
+            contents,
+            generationConfig: {
+              temperature: req.temperature ?? 0.5,
+              maxOutputTokens: req.maxTokens ?? 1200,
+            },
+          }),
+        });
+
+        if (response.status === 429) {
+          console.warn(`[JABZEN Gemini Stream] rate_limited model=${model}`);
+          return {
+            ok: false,
+            status: 429,
+            code: "rate_limited",
+            message:
+              "Gemini free-tier quota or rate limit was reached. Please wait a moment and try again.",
+          };
+        }
+
+        if (TRANSIENT_HTTP_STATUSES.has(response.status)) {
+          console.warn(`[JABZEN Gemini Stream] transient_http_${response.status} model=${model}`);
+          if (attempt < candidatesQueue.length - 1 && !emittedAnyDelta) {
+            await new Promise((r) => setTimeout(r, 350));
+            continue;
+          }
+          return {
+            ok: false,
+            status: 503,
+            code: "provider_unavailable",
+            retryable: true,
+            message:
+              "Gemini is experiencing temporary high demand (HTTP 503). Please try again in a few seconds.",
+          };
+        }
+
+        if (!response.ok || !response.body) {
+          let payload: GeminiResponsePayload | null = null;
+          try {
+            payload = (await response.json()) as GeminiResponsePayload;
+          } catch {
+            payload = null;
+          }
+          const detail = extractSanitizedErrorDetail(payload);
+          console.warn(`[JABZEN Gemini Stream] http_${response.status} model=${model} detail="${detail}"`);
+          return {
+            ok: false,
+            status: 502,
+            code: "provider_error",
+            message:
+              response.status === 404
+                ? `Configured Gemini model (${model}) is unavailable. Check GEMINI_MODEL in .env.local.`
+                : `Gemini API returned HTTP ${response.status}.`,
+          };
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let sseBuffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          sseBuffer += decoder.decode(value, { stream: true });
+          const lines = sseBuffer.split(/\r?\n/);
+          sseBuffer = lines.pop() ?? "";
+
+          for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line.startsWith("data:")) continue;
+            const jsonText = line.slice(5).trim();
+            if (!jsonText || jsonText === "[DONE]") continue;
+
+            try {
+              const chunk = JSON.parse(jsonText) as GeminiResponsePayload;
+              const cand = chunk.candidates?.[0];
+              if (cand?.finishReason) {
+                lastFinishReason = cand.finishReason;
+              }
+              if (chunk.usageMetadata) {
+                lastUsage = {
+                  inputTokens: chunk.usageMetadata.promptTokenCount,
+                  outputTokens: chunk.usageMetadata.candidatesTokenCount,
+                  totalTokens: chunk.usageMetadata.totalTokenCount,
+                };
+              }
+              if (lastFinishReason && BLOCKED_FINISH_REASONS.has(lastFinishReason) && !emittedAnyDelta) {
+                return {
+                  ok: false,
+                  status: 422,
+                  code: "content_blocked",
+                  message: `Response withheld by provider safety policy (${lastFinishReason}).`,
+                };
+              }
+              const chunkText = (cand?.content?.parts || [])
+                .filter((p) => !p.thought && typeof p.text === "string")
+                .map((p) => p.text || "")
+                .join("");
+
+              if (chunkText) {
+                emittedAnyDelta = true;
+                accumulated += chunkText;
+                callbacks.onDelta(chunkText);
+              }
+            } catch {
+              // Ignore malformed partial SSE frames safely
+            }
+          }
+        }
+
+        const finalReply = accumulated.trim();
+        if (!finalReply) {
+          if (attempt < candidatesQueue.length - 1 && !emittedAnyDelta) {
+            continue;
+          }
+          return {
+            ok: false,
+            status: 502,
+            code: "provider_error",
+            message: "Gemini returned an empty stream response. Please try again.",
+          };
+        }
+
+        return {
+          ok: true,
+          provider: "gemini",
+          model,
+          reply: finalReply,
+          finishReason: lastFinishReason,
+          truncated: lastFinishReason === "MAX_TOKENS",
+          usage: lastUsage,
+        };
+      } catch (err) {
+        const externalAborted = Boolean(signal?.aborted);
+        if (externalAborted) {
+          return {
+            ok: true,
+            provider: "gemini",
+            model,
+            reply: accumulated.trim(),
+            finishReason: "ABORTED",
+            truncated: true,
+            usage: lastUsage,
+          };
+        }
+
+        // Never retry after streaming tokens have already reached the client (prevents duplicated text)
+        if (emittedAnyDelta) {
+          return {
+            ok: true,
+            provider: "gemini",
+            model,
+            reply: accumulated.trim(),
+            finishReason: "STREAM_INTERRUPTED",
+            truncated: true,
+            usage: lastUsage,
+          };
+        }
+
+        console.warn(
+          `[JABZEN Gemini Stream] ${err instanceof Error && err.name === "AbortError" ? "timeout" : "network_error"} model=${model}`
+        );
+        if (attempt < candidatesQueue.length - 1) {
+          await new Promise((r) => setTimeout(r, 350));
+          continue;
+        }
+        return {
+          ok: false,
+          status: 504,
+          code: "provider_timeout",
+          message: "Gemini streaming request timed out under load. Please try again.",
+        };
+      } finally {
+        clearTimeout(timeoutHandle);
+        signal?.removeEventListener("abort", onExternalAbort);
+      }
+    }
+
+    return {
+      ok: false,
+      status: 503,
+      code: "provider_unavailable",
+      retryable: true,
+      message: "Gemini providers are currently busy. Please retry shortly.",
+    };
   },
 };

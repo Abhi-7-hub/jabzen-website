@@ -26,6 +26,7 @@ export type PersistentMemoryCategory =
 export type ConfirmationStatus = "confirmed" | "unconfirmed" | "ai_inferred" | "rejected";
 export type RetentionPolicy = "session" | "temporary_30d" | "temporary_90d" | "persistent";
 export type VisibilityScope = "private" | "workspace_team" | "organization";
+export type ConversationMessageStatus = "streaming" | "completed" | "interrupted" | "error";
 
 export interface DbWorkspaceSummary {
   id: string;
@@ -49,6 +50,32 @@ export interface DbMemoryRecord {
   retention_policy: RetentionPolicy;
   created_at: string;
   updated_at: string;
+}
+
+export interface DbConversation {
+  id: string;
+  workspace_id: string;
+  user_id: string;
+  title: string | null;
+  language_mode: "auto" | "en" | "hi" | "hinglish";
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DbConversationMessage {
+  id: string;
+  conversation_id: string;
+  workspace_id: string;
+  user_id: string;
+  role: "user" | "assistant" | "system";
+  content: string;
+  provider: string | null;
+  model: string | null;
+  status?: ConversationMessageStatus;
+  client_request_id?: string | null;
+  token_usage: Record<string, unknown> | null;
+  metadata?: Record<string, unknown> | null;
+  created_at: string;
 }
 
 export interface DbUserPreferences {

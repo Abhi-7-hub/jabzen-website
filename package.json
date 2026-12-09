@@ -9,6 +9,7 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test:security": "node --test tests/security-phase4.mjs",
+    "test:phase5": "node --test tests/security-phase5.mjs",
     "verify:rls": "node scripts/verify-supabase-rls.mjs"
   },
   "dependencies": {

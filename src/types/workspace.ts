@@ -80,5 +80,9 @@ export interface ChatTurn {
   role: "user" | "assistant";
   content: string;
   timestamp: string;
+  status?: "streaming" | "completed" | "interrupted" | "error";
+  provider?: string | null;
+  model?: string | null;
+  memoriesUsedCount?: number;
   isPreview?: boolean;
 }

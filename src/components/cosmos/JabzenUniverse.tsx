@@ -8,6 +8,8 @@ import { INITIAL_MEMORIES } from "@/lib/workspace-data";
 import type { AiAvailabilityStatus } from "@/lib/ai/types";
 import type {
   DbAuditLogRecord,
+  DbConversation,
+  DbConversationMessage,
   DbMemoryRecord,
   DbWorkspaceSummary,
   SessionStatus,
@@ -66,6 +68,32 @@ function mapDbMemoryToUi(row: DbMemoryRecord, workspaceName: string): MemoryReco
   };
 }
 
+function mapDbMessageToUi(row: DbConversationMessage): ChatTurn {
+  const timeStr = new Date(row.created_at).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return {
+    id: row.id,
+    role: row.role === "user" ? "user" : "assistant",
+    content: row.content,
+    timestamp:
+      row.role === "assistant" && row.provider
+        ? `${row.provider}${row.model ? ` · ${row.model}` : ""} · ${timeStr}`
+        : timeStr,
+    status: row.status || "completed",
+    provider: row.provider,
+    model: row.model,
+  };
+}
+
+function makeClientRequestId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID().replace(/-/g, "");
+  }
+  return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function JabzenUniverse() {
   const [coreState, setCoreState] = useState<CoreActivityState>("idle");
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
@@ -94,10 +122,16 @@ export function JabzenUniverse() {
   const [memories, setMemories] = useState<MemoryRecord[]>(INITIAL_MEMORIES);
   const [auditLogs, setAuditLogs] = useState<DbAuditLogRecord[]>([]);
   const [dbErrorNotice, setDbErrorNotice] = useState<string | null>(null);
+
+  const [conversations, setConversations] = useState<DbConversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [conversationSearch, setConversationSearch] = useState("");
   const [messages, setMessages] = useState<ChatTurn[]>([]);
 
   const recognitionRef = useRef<SpeechRecLike | null>(null);
   const consentDialogRef = useRef<HTMLDialogElement | null>(null);
+  const streamAbortRef = useRef<AbortController | null>(null);
+  const loadedWsRef = useRef<string | null>(null);
 
   // Sync real network offline/online events to core state
   useEffect(() => {
@@ -158,26 +192,72 @@ export function JabzenUniverse() {
     void refreshSessionAndHealth();
   }, [workspaceOpen, refreshSessionAndHealth]);
 
-  // Switch active workspace automatically when scope changes if signed in
+  const selectWorkspaceCleanly = useCallback((wsId: string, wsType?: WorkspaceScope) => {
+    if (wsId === activeWorkspaceId) return;
+    streamAbortRef.current?.abort();
+    setActiveWorkspaceId(wsId);
+    if (wsType) setScope(wsType);
+    setActiveConversationId(null);
+    setConversations([]);
+    setMessages([]);
+    loadedWsRef.current = null;
+  }, [activeWorkspaceId]);
+
   const handleScopeChange = useCallback(
     (nextScope: WorkspaceScope) => {
       setScope(nextScope);
       if (session.authenticated && session.workspaces.length > 0) {
         const match = session.workspaces.find((w) => w.type === nextScope);
-        if (match) {
-          setActiveWorkspaceId(match.id);
+        if (match && match.id !== activeWorkspaceId) {
+          selectWorkspaceCleanly(match.id, match.type);
         }
       }
     },
-    [session.authenticated, session.workspaces]
+    [session.authenticated, session.workspaces, activeWorkspaceId, selectWorkspaceCleanly]
   );
 
-  // Load workspace memories, preferences, and audit logs from Supabase when authenticated
+  const loadConversationMessages = useCallback(
+    async (convId: string, wsId: string) => {
+      const res = await fetch(
+        `/api/conversations/${encodeURIComponent(convId)}?workspaceId=${encodeURIComponent(wsId)}`
+      );
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        conversation?: DbConversation;
+        messages?: DbConversationMessage[];
+      };
+      if (json.conversation) {
+        setActiveConversationId(json.conversation.id);
+      }
+      setMessages((json.messages ?? []).map(mapDbMessageToUi));
+    },
+    []
+  );
+
+  const fetchConversationsList = useCallback(
+    async (wsId: string, q = ""): Promise<DbConversation[]> => {
+      const params = new URLSearchParams({ workspaceId: wsId });
+      if (q.trim()) params.set("q", q.trim());
+      const res = await fetch(`/api/conversations?${params.toString()}`);
+      if (!res.ok) return [];
+      const json = (await res.json()) as { conversations?: DbConversation[] };
+      const list = json.conversations ?? [];
+      setConversations(list);
+      return list;
+    },
+    []
+  );
+
+  // Load workspace memories, preferences, audit logs, and restore most recent conversation
   useEffect(() => {
     if (!workspaceOpen || !session.authenticated || !activeWorkspaceId) {
       if (!session.authenticated) {
         setMemories(INITIAL_MEMORIES);
         setAuditLogs([]);
+        setConversations([]);
+        setActiveConversationId(null);
+        setMessages([]);
+        loadedWsRef.current = null;
       }
       return;
     }
@@ -189,10 +269,11 @@ export function JabzenUniverse() {
     const loadWorkspaceData = async () => {
       setDbErrorNotice(null);
       try {
-        const [memRes, prefRes, auditRes] = await Promise.all([
+        const [memRes, prefRes, auditRes, convList] = await Promise.all([
           fetch(`/api/memories?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
           fetch("/api/preferences"),
           fetch(`/api/audit?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
+          fetchConversationsList(activeWorkspaceId, ""),
         ]);
 
         if (cancelled) return;
@@ -223,6 +304,17 @@ export function JabzenUniverse() {
           const auditJson = (await auditRes.json()) as { auditLogs?: DbAuditLogRecord[] };
           setAuditLogs(auditJson.auditLogs ?? []);
         }
+
+        // Restore most recent persisted conversation once when entering workspace after refresh/login
+        if (loadedWsRef.current !== activeWorkspaceId) {
+          loadedWsRef.current = activeWorkspaceId;
+          if (convList.length > 0) {
+            await loadConversationMessages(convList[0].id, activeWorkspaceId);
+          } else {
+            setActiveConversationId(null);
+            setMessages([]);
+          }
+        }
       } catch {
         if (!cancelled) {
           setDbErrorNotice("Unable to sync workspace data with Supabase right now.");
@@ -234,7 +326,14 @@ export function JabzenUniverse() {
     return () => {
       cancelled = true;
     };
-  }, [workspaceOpen, session.authenticated, session.workspaces, activeWorkspaceId]);
+  }, [
+    workspaceOpen,
+    session.authenticated,
+    session.workspaces,
+    activeWorkspaceId,
+    fetchConversationsList,
+    loadConversationMessages,
+  ]);
 
   // Native <dialog> sync for microphone consent
   useEffect(() => {
@@ -260,33 +359,278 @@ export function JabzenUniverse() {
     return () => dialog.removeEventListener("close", handleClose);
   }, []);
 
+  const streamPersistentTurn = useCallback(
+    async (opts: {
+      promptText: string;
+      retryAssistantMessageId?: string;
+    }) => {
+      if (!activeWorkspaceId || isSending) return;
+
+      const controller = new AbortController();
+      streamAbortRef.current = controller;
+
+      const tempUserId = opts.retryAssistantMessageId ? null : `u-${Date.now()}`;
+      const tempAsstId = opts.retryAssistantMessageId || `a-${Date.now()}`;
+      const clientRequestId = opts.retryAssistantMessageId ? undefined : makeClientRequestId();
+
+      if (opts.retryAssistantMessageId) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === opts.retryAssistantMessageId
+              ? { ...m, content: "", status: "streaming", timestamp: "Retrying..." }
+              : m
+          )
+        );
+      } else {
+        setMessages((prev) => [
+          ...prev,
+          { id: tempUserId!, role: "user", content: opts.promptText, timestamp: "Now", status: "completed" },
+          { id: tempAsstId, role: "assistant", content: "", timestamp: "Streaming...", status: "streaming" },
+        ]);
+      }
+
+      setIsSending(true);
+      setCoreState("thinking");
+
+      let boundAsstId = tempAsstId;
+      let boundConvId = activeConversationId;
+
+      try {
+        const response = await fetch("/api/ai/chat/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            workspaceId: activeWorkspaceId,
+            conversationId: activeConversationId || undefined,
+            message: opts.promptText,
+            language,
+            clientRequestId,
+            retryAssistantMessageId: opts.retryAssistantMessageId,
+          }),
+        });
+
+        const contentType = response.headers.get("content-type") || "";
+        if (!response.ok || !contentType.includes("text/event-stream") || !response.body) {
+          let errMsg = `Server responded with HTTP ${response.status}.`;
+          let configuredFlag = true;
+          try {
+            const errJson = (await response.json()) as { message?: string; error?: string; configured?: boolean };
+            errMsg = errJson.message || errJson.error || errMsg;
+            if (typeof errJson.configured === "boolean") configuredFlag = errJson.configured;
+          } catch {
+            // Non-JSON error body
+          }
+          setAiConfigured(configuredFlag);
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === boundAsstId
+                ? { ...m, content: errMsg, status: "error", timestamp: "System Notice" }
+                : m
+            )
+          );
+          setCoreState("attention");
+          return;
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let currentEvent = "message";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() ?? "";
+
+          for (const rawLine of lines) {
+            const line = rawLine.trimEnd();
+            if (!line) {
+              currentEvent = "message";
+              continue;
+            }
+            if (line.startsWith("event:")) {
+              currentEvent = line.slice(6).trim();
+              continue;
+            }
+            if (!line.startsWith("data:")) continue;
+
+            const jsonStr = line.slice(5).trim();
+            if (!jsonStr) continue;
+
+            let payload: Record<string, unknown>;
+            try {
+              payload = JSON.parse(jsonStr) as Record<string, unknown>;
+            } catch {
+              continue;
+            }
+
+            if (currentEvent === "meta") {
+              const serverConvId = payload.conversationId as string | undefined;
+              const serverUserId = payload.userMessageId as string | undefined;
+              const serverAsstId = payload.assistantMessageId as string | undefined;
+              const memoriesUsedCount = (payload.memoriesUsedCount as number | undefined) ?? 0;
+
+              if (serverConvId) {
+                boundConvId = serverConvId;
+                setActiveConversationId(serverConvId);
+              }
+              if (serverUserId && tempUserId) {
+                setMessages((prev) =>
+                  prev.map((m) => (m.id === tempUserId ? { ...m, id: serverUserId } : m))
+                );
+              }
+              if (serverAsstId) {
+                const prevTarget = boundAsstId;
+                boundAsstId = serverAsstId;
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === prevTarget ? { ...m, id: serverAsstId, memoriesUsedCount } : m
+                  )
+                );
+              }
+            } else if (currentEvent === "delta") {
+              const textChunk = (payload.text as string) || "";
+              if (textChunk) {
+                setCoreState("speaking");
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === boundAsstId
+                      ? { ...m, content: `${m.content}${textChunk}` }
+                      : m
+                  )
+                );
+              }
+            } else if (currentEvent === "done") {
+              const provider = payload.provider as string | undefined;
+              const model = payload.model as string | undefined;
+              const status = (payload.status as ChatTurn["status"]) || "completed";
+              const truncated = Boolean(payload.truncated);
+
+              setAiConfigured(true);
+              setAiProviderStatus("available");
+              if (model) setAiModel(model);
+
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === boundAsstId
+                    ? {
+                        ...m,
+                        status,
+                        provider: provider ?? null,
+                        model: model ?? null,
+                        content:
+                          truncated && status === "completed" && !m.content.includes("[Output limit")
+                            ? `${m.content}\n\n[Output limit reached — ask me to continue if needed.]`
+                            : m.content,
+                        timestamp:
+                          provider && model ? `${provider} · ${model}` : provider || "Completed",
+                      }
+                    : m
+                )
+              );
+              setCoreState(status === "interrupted" ? "attention" : "completed");
+            } else if (currentEvent === "error") {
+              const statusNum = Number(payload.status || 502);
+              const errCode = payload.code as string | undefined;
+              const msgText = (payload.message as string) || "Provider error.";
+              const partialSaved = Boolean(payload.partialSaved);
+
+              if (statusNum === 429) setAiProviderStatus("quota_exceeded");
+              else if (errCode === "configuration_required") setAiProviderStatus("not_configured");
+              else if (statusNum >= 500) setAiProviderStatus("degraded");
+
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === boundAsstId
+                    ? {
+                        ...m,
+                        status: partialSaved ? "interrupted" : "error",
+                        content: partialSaved && m.content ? `${m.content}\n\n[${msgText}]` : msgText,
+                        timestamp: partialSaved ? "Interrupted" : "System Notice",
+                      }
+                    : m
+                )
+              );
+              setCoreState("attention");
+            }
+          }
+        }
+      } catch (err) {
+        const isUserAbort =
+          controller.signal.aborted || (err instanceof Error && err.name === "AbortError");
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === boundAsstId
+              ? {
+                  ...m,
+                  status: isUserAbort ? "interrupted" : "error",
+                  content: isUserAbort
+                    ? m.content || "(Stopped before output began.)"
+                    : m.content || "Network interruption while streaming response.",
+                  timestamp: isUserAbort ? "Interrupted" : "Network Error",
+                }
+              : m
+          )
+        );
+        setCoreState(isUserAbort ? "attention" : "error");
+      } finally {
+        streamAbortRef.current = null;
+        setIsSending(false);
+        if (activeWorkspaceId) {
+          void fetchConversationsList(activeWorkspaceId, conversationSearch);
+          if (boundConvId) setActiveConversationId(boundConvId);
+        }
+        window.setTimeout(() => {
+          setCoreState((prev) =>
+            prev === "completed" || prev === "attention" || prev === "error" || prev === "speaking"
+              ? "idle"
+              : prev
+          );
+        }, 1200);
+      }
+    },
+    [
+      activeWorkspaceId,
+      activeConversationId,
+      isSending,
+      language,
+      conversationSearch,
+      fetchConversationsList,
+    ]
+  );
+
   const handleSendMessage = useCallback(
     async (text: string) => {
       const trimmed = text.trim();
       if (!trimmed || isSending) return;
 
-      const historyPayload = messages
-        .filter((turn) => turn.timestamp !== "System Notice" && turn.timestamp !== "Network Error")
-        .slice(-10)
-        .map((turn) => ({ role: turn.role, content: turn.content }));
+      if (session.authenticated && activeWorkspaceId) {
+        await streamPersistentTurn({ promptText: trimmed });
+        return;
+      }
 
+      // When Supabase is configured but signed out, fail closed via /api/ai/chat
       setMessages((prev) => [
         ...prev,
-        { id: `u-${Date.now()}`, role: "user", content: trimmed, timestamp: "Now" },
+        { id: `u-${Date.now()}`, role: "user", content: trimmed, timestamp: "Now", status: "completed" },
       ]);
       setIsSending(true);
       setCoreState("thinking");
 
       try {
+        const historyPayload = messages
+          .filter((turn) => turn.timestamp !== "System Notice" && turn.timestamp !== "Network Error")
+          .slice(-10)
+          .map((turn) => ({ role: turn.role, content: turn.content }));
+
         const response = await fetch("/api/ai/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            message: trimmed,
-            scope,
-            language,
-            history: historyPayload,
-          }),
+          body: JSON.stringify({ message: trimmed, scope, language, history: historyPayload }),
         });
         const data = (await response.json()) as {
           configured?: boolean;
@@ -294,39 +638,18 @@ export function JabzenUniverse() {
           reply?: string;
           provider?: string;
           model?: string;
-          truncated?: boolean;
           message?: string;
           error?: string;
         };
-
         setAiConfigured(Boolean(data.configured));
-        if (response.ok) {
-          setAiProviderStatus("available");
-          if (data.model) setAiModel(data.model);
-        } else if (response.status === 429) {
-          setAiProviderStatus("quota_exceeded");
-        } else if (data.code === "configuration_required") {
-          setAiProviderStatus("not_configured");
-        } else if (response.status >= 500) {
-          setAiProviderStatus("degraded");
-        }
-
-        const contentText = data.reply
-          ? data.truncated
-            ? `${data.reply}\n\n[Output limit reached — ask me to continue if needed.]`
-            : data.reply
-          : data.message || data.error || `Server responded with HTTP ${response.status}.`;
-
         setMessages((prev) => [
           ...prev,
           {
             id: `sys-${Date.now()}`,
             role: "assistant",
-            content: contentText,
-            timestamp:
-              data.reply && data.provider
-                ? `${data.provider}${data.model ? ` · ${data.model}` : ""}`
-                : "System Notice",
+            content: data.reply || data.message || data.error || `HTTP ${response.status}`,
+            status: response.ok ? "completed" : "error",
+            timestamp: data.reply && data.provider ? `${data.provider}` : "System Notice",
           },
         ]);
         setCoreState(response.ok ? "completed" : "attention");
@@ -338,6 +661,7 @@ export function JabzenUniverse() {
             id: `err-${Date.now()}`,
             role: "assistant",
             content: "Unable to reach /api/ai/chat. Check that the local server is running.",
+            status: "error",
             timestamp: "Network Error",
           },
         ]);
@@ -348,10 +672,109 @@ export function JabzenUniverse() {
           setCoreState((prev) =>
             prev === "completed" || prev === "attention" || prev === "error" ? "idle" : prev
           );
-        }, 1600);
+        }, 1200);
       }
     },
-    [scope, language, isSending, messages]
+    [
+      isSending,
+      session.authenticated,
+      activeWorkspaceId,
+      streamPersistentTurn,
+      messages,
+      scope,
+      language,
+    ]
+  );
+
+  const handleStopStreaming = useCallback(() => {
+    streamAbortRef.current?.abort();
+  }, []);
+
+  const handleRetryMessage = useCallback(
+    async (assistantMsgId: string) => {
+      if (isSending || !session.authenticated || !activeWorkspaceId) return;
+      const idx = messages.findIndex((m) => m.id === assistantMsgId);
+      if (idx === -1) return;
+      let userPrompt = "";
+      for (let i = idx - 1; i >= 0; i--) {
+        if (messages[i].role === "user") {
+          userPrompt = messages[i].content;
+          break;
+        }
+      }
+      if (!userPrompt) return;
+      await streamPersistentTurn({
+        promptText: userPrompt,
+        retryAssistantMessageId: assistantMsgId,
+      });
+    },
+    [isSending, session.authenticated, activeWorkspaceId, messages, streamPersistentTurn]
+  );
+
+  const handleNewConversation = useCallback(() => {
+    if (isSending) return;
+    setActiveConversationId(null);
+    setMessages([]);
+  }, [isSending]);
+
+  const handleSelectConversation = useCallback(
+    async (convId: string) => {
+      if (isSending || !activeWorkspaceId) return;
+      await loadConversationMessages(convId, activeWorkspaceId);
+    },
+    [isSending, activeWorkspaceId, loadConversationMessages]
+  );
+
+  const handleRenameConversation = useCallback(
+    async (convId: string, title: string) => {
+      if (!activeWorkspaceId || !title.trim()) return;
+      const res = await fetch(`/api/conversations/${encodeURIComponent(convId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workspaceId: activeWorkspaceId, title: title.trim() }),
+      });
+      if (res.ok) {
+        await fetchConversationsList(activeWorkspaceId, conversationSearch);
+      }
+    },
+    [activeWorkspaceId, conversationSearch, fetchConversationsList]
+  );
+
+  const handleDeleteConversation = useCallback(
+    async (convId: string) => {
+      if (!activeWorkspaceId) return;
+      const res = await fetch(
+        `/api/conversations/${encodeURIComponent(convId)}?workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        const list = await fetchConversationsList(activeWorkspaceId, conversationSearch);
+        if (activeConversationId === convId) {
+          if (list.length > 0) {
+            await loadConversationMessages(list[0].id, activeWorkspaceId);
+          } else {
+            setActiveConversationId(null);
+            setMessages([]);
+          }
+        }
+      }
+    },
+    [
+      activeWorkspaceId,
+      activeConversationId,
+      conversationSearch,
+      fetchConversationsList,
+      loadConversationMessages,
+    ]
+  );
+
+  const handleSearchConversations = useCallback(
+    async (q: string) => {
+      setConversationSearch(q);
+      if (!activeWorkspaceId || !session.authenticated) return;
+      await fetchConversationsList(activeWorkspaceId, q);
+    },
+    [activeWorkspaceId, session.authenticated, fetchConversationsList]
   );
 
   const beginVoiceSession = useCallback(() => {
@@ -547,8 +970,7 @@ export function JabzenUniverse() {
         ...prev,
         workspaces: [...prev.workspaces, json.workspace!],
       }));
-      setActiveWorkspaceId(json.workspace.id);
-      setScope(json.workspace.type);
+      selectWorkspaceCleanly(json.workspace.id, json.workspace.type);
     }
     return { ok: true };
   };
@@ -625,6 +1047,16 @@ export function JabzenUniverse() {
         messages={messages}
         isSending={isSending}
         onSendMessage={handleSendMessage}
+        onStopStreaming={handleStopStreaming}
+        onRetryMessage={handleRetryMessage}
+        conversations={conversations}
+        activeConversationId={activeConversationId}
+        conversationSearch={conversationSearch}
+        onNewConversation={handleNewConversation}
+        onSelectConversation={handleSelectConversation}
+        onRenameConversation={handleRenameConversation}
+        onDeleteConversation={handleDeleteConversation}
+        onSearchConversations={handleSearchConversations}
         onRequestVoice={handleSingleCoreActivate}
         onReturnToCore={() => setWorkspaceOpen(false)}
         memories={memories}
@@ -637,7 +1069,10 @@ export function JabzenUniverse() {
         databaseSchemaReady={databaseSchemaReady}
         session={session}
         activeWorkspaceId={activeWorkspaceId}
-        onSelectWorkspace={setActiveWorkspaceId}
+        onSelectWorkspace={(id) => {
+          const found = session.workspaces.find((w) => w.id === id);
+          selectWorkspaceCleanly(id, found?.type);
+        }}
         onCreateWorkspace={handleCreateWorkspace}
         onRefreshSession={refreshSessionAndHealth}
         auditLogs={auditLogs}
