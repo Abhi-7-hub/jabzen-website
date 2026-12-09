@@ -29,3 +29,12 @@
 - **Remaining (Documented Mitigation):** 2 advisories (`1 moderate` on `next`, `1 high` on bundled `postcss <=8.5.22`) originate inside `next@15.5.29`'s internal `postcss` copy; upstream remediation requires a breaking major upgrade to `next@16.5.1`.
   - **Exploitability Assessment:** Very low in current JABZEN AI architecture—PostCSS runs strictly at build time on developer-authored CSS (`globals.css` + Tailwind), never parsing untrusted user CSS strings at runtime.
   - **Mitigation Plan:** Evaluate upgrading to Next.js 16 on an isolated test branch once ecosystem dependencies stabilize, prior to commercial SaaS launch (Phase 13).
+
+---
+
+## 4. Phase 5 Conversation, Streaming & Prompt-Boundary Hardening
+
+- **Migration `0006_phase5_conversations_hardening.sql`:** Adds `status` (`streaming | completed | interrupted | error`), `client_request_id`, and `metadata` to `public.conversation_messages`, partial unique deduplication index `idx_conv_messages_dedup`, listing/ordering indexes, and `private.bump_conversation_updated_at()` (`SECURITY DEFINER`, `SET search_path = ''`, revoked from `PUBLIC`, `anon`, and `authenticated`).
+- **Post-`0006` Supabase Advisor Status:** `0` DB schema/RLS/function `ERROR` or `WARN` findings; `1` Auth warning (`auth_leaked_password_protection` — HaveIBeenPwned password check currently disabled in Supabase Auth settings); `9` Performance `unused_index` `INFO` notices (including the two new Phase 5 conversation indexes because persistent tables start empty).
+- **Untrusted Context & XSS Defense:** `src/lib/ai/context-builder.ts` isolates `personal` and `professional` workspaces strictly by `(workspace_id, user_id)` and wraps retrieved memory content inside `<retrieved_workspace_memories trust="untrusted_data">` boundaries with explicit prompt-injection guardrails. `src/components/workspace/MarkdownMessage.tsx` renders Markdown purely via React nodes (never `dangerouslySetInnerHTML`) with an `http:`/`https:`/`mailto:` URL protocol allowlist.
+- **Verified Live Checks:** `npm run test:security`, `npm run test:phase5`, `npm run verify:rls`, and `npm run verify:phase5` (cookie-authenticated multi-tenant CRUD, workspace boundary memory isolation, multi-turn recall, mid-stream abort `'interrupted'` recovery, duplicate-free retry, and RLS leakage checks).

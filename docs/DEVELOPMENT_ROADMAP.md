@@ -9,12 +9,13 @@
   - Provider-independent AI abstraction (`ollama`, `gemini`, `openai`-compatible) with timeouts, rate limiting, bounded retries/failover, fail-closed `503`, and live verified free-tier Gemini connectivity (`gemini-3.5-flash-lite`), including natural Hindi/English/Hinglish multi-turn browser verification.
   - Personal Digital Twin modular integration registry (`src/lib/integrations/registry.ts`).
   - Automated security test suite (`tests/security-phase4.mjs`) and live multi-tenant RLS harness (`scripts/verify-supabase-rls.mjs`).
-- **Phase 5 (In Progress — Persistent Conversation & Contextual Intelligence):**
+- **Phase 5 (Backend & Persistence Verified — Pending Manual Browser Verification):**
+  - Supabase migration `0006_phase5_conversations_hardening.sql` applied (`20261209181929`): `status`, `client_request_id`, `metadata`, `idx_conv_messages_dedup`, `idx_conversations_ws_user_updated`, `idx_conv_messages_conv_created`, and `private.bump_conversation_updated_at()` trigger.
   - PostgreSQL-backed `conversations` and `conversation_messages` persistence (`/api/conversations`, `/api/conversations/[id]`, `src/lib/ai/message-persistence.ts`), safe deduplication, rename, search, delete, and session/refresh restoration.
   - Real server-side SSE streaming (`/api/ai/chat/stream`, Gemini SSE `streamComplete` with zero-duplicate pre-first-byte failover), event-driven core states (`thinking` → `speaking` → `completed` / `error`), Stop (preserving partial `interrupted` replies), and Retry without duplicate user messages.
   - Contextual intelligence (`src/lib/ai/context-builder.ts`) combining JABZEN identity, workspace scope isolation (`personal` / `professional`), user preferences, token-budgeted history & authorized memories wrapped as untrusted reference data (no automatic long-term memory writes).
   - Minimal workspace controls (`+ New`, History drawer, Search, Rename, Delete, safe React Markdown + Code copy, Copy reply, Stop, Retry) preserving the silent cosmic homepage.
-  - Pending remote approval: `supabase/migrations/0006_phase5_conversations_hardening.sql` drafted and awaiting explicit user approval before remote execution and live end-to-end persistence/RLS verification.
+  - Live automated verification (`npm run verify:phase5`, `npm run verify:rls`, `npm run test:security`, `npm run test:phase5`) passed cleanly; manual desktop/mobile browser testing checklist in `docs/MANUAL_BROWSER_TESTING.md` awaits user check.
 - **Phase 6:** Persistent user-controlled memory CRUD + `pgvector` embeddings & semantic retrieval.
 - **Phase 7:** Natural voice pipeline (consent-gated speech input + responsive spoken output / barge-in).
 - **Phase 8–9:** Verified project/task lifecycle + proactive background monitoring & contextual questioning.
