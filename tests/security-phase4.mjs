@@ -62,6 +62,10 @@ test("0002_phase4_rls_hardening.sql hardens search_path, policies, and stays non
   assert.doesNotMatch(sql002NoComments, /\bDROP\s+TABLE\b/i);
   assert.doesNotMatch(sql002NoComments, /\bTRUNCATE\b/i);
   assert.match(sql002, /REVOKE ALL ON FUNCTION public\.create_workspace_for_user/);
+  assert.match(sql002, /REVOKE ALL ON FUNCTION public\.is_workspace_member/);
+  assert.match(sql002, /REVOKE ALL ON FUNCTION public\.has_workspace_role/);
+  assert.match(sql002, /FOR SELECT TO authenticated/);
+  assert.match(sql002, /\(select auth\.uid\(\)\)/);
   assert.match(sql002, /SECURITY INVOKER[\s\S]*SET search_path = ''[\s\S]*match_memory_records/i);
   assert.match(sql002, /CREATE POLICY "teams_select_member" ON public\.teams/);
   assert.match(sql002, /CREATE POLICY "team_members_select_member" ON public\.team_memberships/);

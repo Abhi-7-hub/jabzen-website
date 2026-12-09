@@ -1,8 +1,12 @@
 -- JABZEN AI — Phase 4 Migration 0002: Non-Destructive RLS Hardening & Helper RPCs
 -- Idempotent, safe to apply immediately after 0001_phase4_foundation.sql.
 -- Zero destructive DDL (no DROP TABLE, no TRUNCATE, no data deletion).
+-- Incorporates Supabase security & performance best practices:
+--   - SET search_path = '' on SECURITY DEFINER / INVOKER functions
+--   - TO authenticated + (select auth.uid()) InitPlan caching on every RLS policy
+--   - Revoke PUBLIC execute on SECURITY DEFINER helpers in public schema
 
--- 1. Harden SECURITY DEFINER functions with empty search_path (pg_temp excluded)
+-- 1. Harden SECURITY DEFINER functions with empty search_path and restricted EXECUTE
 CREATE OR REPLACE FUNCTION public.touch_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -21,12 +25,14 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM public.workspaces w
-    WHERE w.id = ws_id AND w.owner_id = auth.uid()
-  ) OR EXISTS (
-    SELECT 1 FROM public.workspace_memberships wm
-    WHERE wm.workspace_id = ws_id AND wm.user_id = auth.uid()
+  SELECT auth.uid() IS NOT NULL AND (
+    EXISTS (
+      SELECT 1 FROM public.workspaces w
+      WHERE w.id = ws_id AND w.owner_id = auth.uid()
+    ) OR EXISTS (
+      SELECT 1 FROM public.workspace_memberships wm
+      WHERE wm.workspace_id = ws_id AND wm.user_id = auth.uid()
+    )
   );
 $$;
 
@@ -37,14 +43,16 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM public.workspaces w
-    WHERE w.id = ws_id AND w.owner_id = auth.uid()
-  ) OR EXISTS (
-    SELECT 1 FROM public.workspace_memberships wm
-    WHERE wm.workspace_id = ws_id
-      AND wm.user_id = auth.uid()
-      AND wm.role = ANY(allowed_roles)
+  SELECT auth.uid() IS NOT NULL AND (
+    EXISTS (
+      SELECT 1 FROM public.workspaces w
+      WHERE w.id = ws_id AND w.owner_id = auth.uid()
+    ) OR EXISTS (
+      SELECT 1 FROM public.workspace_memberships wm
+      WHERE wm.workspace_id = ws_id
+        AND wm.user_id = auth.uid()
+        AND wm.role = ANY(allowed_roles)
+    )
   );
 $$;
 
@@ -55,12 +63,14 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM public.organizations o
-    WHERE o.id = org_id AND o.owner_id = auth.uid()
-  ) OR EXISTS (
-    SELECT 1 FROM public.organization_memberships om
-    WHERE om.organization_id = org_id AND om.user_id = auth.uid()
+  SELECT auth.uid() IS NOT NULL AND (
+    EXISTS (
+      SELECT 1 FROM public.organizations o
+      WHERE o.id = org_id AND o.owner_id = auth.uid()
+    ) OR EXISTS (
+      SELECT 1 FROM public.organization_memberships om
+      WHERE om.organization_id = org_id AND om.user_id = auth.uid()
+    )
   );
 $$;
 
@@ -71,16 +81,30 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM public.organizations o
-    WHERE o.id = org_id AND o.owner_id = auth.uid()
-  ) OR EXISTS (
-    SELECT 1 FROM public.organization_memberships om
-    WHERE om.organization_id = org_id
-      AND om.user_id = auth.uid()
-      AND om.role IN ('owner'::public.member_role, 'admin'::public.member_role)
+  SELECT auth.uid() IS NOT NULL AND (
+    EXISTS (
+      SELECT 1 FROM public.organizations o
+      WHERE o.id = org_id AND o.owner_id = auth.uid()
+    ) OR EXISTS (
+      SELECT 1 FROM public.organization_memberships om
+      WHERE om.organization_id = org_id
+        AND om.user_id = auth.uid()
+        AND om.role IN ('owner'::public.member_role, 'admin'::public.member_role)
+    )
   );
 $$;
+
+REVOKE ALL ON FUNCTION public.is_workspace_member(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_workspace_member(uuid) TO authenticated;
+
+REVOKE ALL ON FUNCTION public.has_workspace_role(uuid, public.member_role[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.has_workspace_role(uuid, public.member_role[]) TO authenticated;
+
+REVOKE ALL ON FUNCTION public.is_org_member(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_org_member(uuid) TO authenticated;
+
+REVOKE ALL ON FUNCTION public.is_org_admin(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_org_admin(uuid) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS trigger
@@ -146,33 +170,83 @@ BEGIN
   END LOOP;
 END $$;
 
--- 3. Tighten cross-tenant RLS WITH CHECK & add missing policies
+-- 3. Tighten RLS policies: TO authenticated + (select auth.uid()) + strict WITH CHECK
+
+-- Profiles
+DROP POLICY IF EXISTS "profiles_select_own" ON public.profiles;
+CREATE POLICY "profiles_select_own" ON public.profiles
+  FOR SELECT TO authenticated
+  USING (id = (select auth.uid()));
+
+DROP POLICY IF EXISTS "profiles_update_own" ON public.profiles;
+CREATE POLICY "profiles_update_own" ON public.profiles
+  FOR UPDATE TO authenticated
+  USING (id = (select auth.uid()))
+  WITH CHECK (id = (select auth.uid()));
+
+-- Preferences, Consent & Integrations
+DROP POLICY IF EXISTS "prefs_all_own" ON public.user_preferences;
+CREATE POLICY "prefs_all_own" ON public.user_preferences
+  FOR ALL TO authenticated
+  USING (user_id = (select auth.uid()))
+  WITH CHECK (user_id = (select auth.uid()));
+
+DROP POLICY IF EXISTS "consent_all_own" ON public.consent_records;
+CREATE POLICY "consent_all_own" ON public.consent_records
+  FOR ALL TO authenticated
+  USING (user_id = (select auth.uid()))
+  WITH CHECK (
+    user_id = (select auth.uid())
+    AND (workspace_id IS NULL OR public.is_workspace_member(workspace_id))
+  );
+
+DROP POLICY IF EXISTS "integrations_all_own" ON public.integration_permissions;
+CREATE POLICY "integrations_all_own" ON public.integration_permissions
+  FOR ALL TO authenticated
+  USING (user_id = (select auth.uid()) AND public.is_workspace_member(workspace_id))
+  WITH CHECK (user_id = (select auth.uid()) AND public.is_workspace_member(workspace_id));
 
 -- Organizations & Memberships
 DROP POLICY IF EXISTS "orgs_select_member" ON public.organizations;
 CREATE POLICY "orgs_select_member" ON public.organizations
-  FOR SELECT USING (public.is_org_member(id));
+  FOR SELECT TO authenticated
+  USING (public.is_org_member(id));
+
+DROP POLICY IF EXISTS "orgs_insert_owner" ON public.organizations;
+CREATE POLICY "orgs_insert_owner" ON public.organizations
+  FOR INSERT TO authenticated
+  WITH CHECK (owner_id = (select auth.uid()));
+
+DROP POLICY IF EXISTS "orgs_update_owner" ON public.organizations;
+CREATE POLICY "orgs_update_owner" ON public.organizations
+  FOR UPDATE TO authenticated
+  USING (owner_id = (select auth.uid()))
+  WITH CHECK (owner_id = (select auth.uid()));
 
 DROP POLICY IF EXISTS "org_members_select" ON public.organization_memberships;
 CREATE POLICY "org_members_select" ON public.organization_memberships
-  FOR SELECT USING (public.is_org_member(organization_id));
+  FOR SELECT TO authenticated
+  USING (public.is_org_member(organization_id));
 
 DROP POLICY IF EXISTS "org_members_manage_admin" ON public.organization_memberships;
 CREATE POLICY "org_members_manage_admin" ON public.organization_memberships
-  FOR ALL USING (public.is_org_admin(organization_id))
+  FOR ALL TO authenticated
+  USING (public.is_org_admin(organization_id))
   WITH CHECK (public.is_org_admin(organization_id));
 
 -- Teams & Team Memberships (RLS was enabled in 0001 with zero policies)
 DROP POLICY IF EXISTS "teams_select_member" ON public.teams;
 CREATE POLICY "teams_select_member" ON public.teams
-  FOR SELECT USING (
+  FOR SELECT TO authenticated
+  USING (
     public.is_org_member(organization_id)
     OR (workspace_id IS NOT NULL AND public.is_workspace_member(workspace_id))
   );
 
 DROP POLICY IF EXISTS "teams_manage_admin" ON public.teams;
 CREATE POLICY "teams_manage_admin" ON public.teams
-  FOR ALL USING (public.is_org_admin(organization_id))
+  FOR ALL TO authenticated
+  USING (public.is_org_admin(organization_id))
   WITH CHECK (
     public.is_org_admin(organization_id)
     AND (workspace_id IS NULL OR public.is_workspace_member(workspace_id))
@@ -180,8 +254,9 @@ CREATE POLICY "teams_manage_admin" ON public.teams
 
 DROP POLICY IF EXISTS "team_members_select_member" ON public.team_memberships;
 CREATE POLICY "team_members_select_member" ON public.team_memberships
-  FOR SELECT USING (
-    user_id = auth.uid()
+  FOR SELECT TO authenticated
+  USING (
+    user_id = (select auth.uid())
     OR EXISTS (
       SELECT 1 FROM public.teams t
       WHERE t.id = team_id AND public.is_org_member(t.organization_id)
@@ -190,7 +265,8 @@ CREATE POLICY "team_members_select_member" ON public.team_memberships
 
 DROP POLICY IF EXISTS "team_members_manage_admin" ON public.team_memberships;
 CREATE POLICY "team_members_manage_admin" ON public.team_memberships
-  FOR ALL USING (
+  FOR ALL TO authenticated
+  USING (
     EXISTS (
       SELECT 1 FROM public.teams t
       WHERE t.id = team_id AND public.is_org_admin(t.organization_id)
@@ -203,17 +279,24 @@ CREATE POLICY "team_members_manage_admin" ON public.team_memberships
     )
   );
 
--- Workspaces: prevent cross-tenant organization_id attachment
+-- Workspaces & Memberships: prevent cross-tenant organization_id attachment
+DROP POLICY IF EXISTS "workspaces_select_member" ON public.workspaces;
+CREATE POLICY "workspaces_select_member" ON public.workspaces
+  FOR SELECT TO authenticated
+  USING (public.is_workspace_member(id));
+
 DROP POLICY IF EXISTS "workspaces_insert_owner" ON public.workspaces;
 CREATE POLICY "workspaces_insert_owner" ON public.workspaces
-  FOR INSERT WITH CHECK (
-    owner_id = auth.uid()
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    owner_id = (select auth.uid())
     AND (organization_id IS NULL OR public.is_org_admin(organization_id))
   );
 
 DROP POLICY IF EXISTS "workspaces_update_admin" ON public.workspaces;
 CREATE POLICY "workspaces_update_admin" ON public.workspaces
-  FOR UPDATE USING (
+  FOR UPDATE TO authenticated
+  USING (
     public.has_workspace_role(id, ARRAY['owner','admin']::public.member_role[])
   )
   WITH CHECK (
@@ -221,41 +304,75 @@ CREATE POLICY "workspaces_update_admin" ON public.workspaces
     AND (organization_id IS NULL OR public.is_org_admin(organization_id))
   );
 
--- Consent & Integrations: enforce workspace membership when workspace_id is specified
-DROP POLICY IF EXISTS "consent_all_own" ON public.consent_records;
-CREATE POLICY "consent_all_own" ON public.consent_records
-  FOR ALL USING (user_id = auth.uid())
-  WITH CHECK (
-    user_id = auth.uid()
-    AND (workspace_id IS NULL OR public.is_workspace_member(workspace_id))
-  );
+DROP POLICY IF EXISTS "workspaces_delete_owner" ON public.workspaces;
+CREATE POLICY "workspaces_delete_owner" ON public.workspaces
+  FOR DELETE TO authenticated
+  USING (owner_id = (select auth.uid()));
 
-DROP POLICY IF EXISTS "integrations_all_own" ON public.integration_permissions;
-CREATE POLICY "integrations_all_own" ON public.integration_permissions
-  FOR ALL USING (user_id = auth.uid() AND public.is_workspace_member(workspace_id))
-  WITH CHECK (user_id = auth.uid() AND public.is_workspace_member(workspace_id));
+DROP POLICY IF EXISTS "ws_members_select" ON public.workspace_memberships;
+CREATE POLICY "ws_members_select" ON public.workspace_memberships
+  FOR SELECT TO authenticated
+  USING (public.is_workspace_member(workspace_id));
 
--- Conversation Messages: conversation_id must belong to same user & workspace
-DROP POLICY IF EXISTS "conv_messages_member" ON public.conversation_messages;
-CREATE POLICY "conv_messages_member" ON public.conversation_messages
-  FOR ALL USING (
-    user_id = auth.uid() AND public.is_workspace_member(workspace_id)
+DROP POLICY IF EXISTS "ws_members_manage_admin" ON public.workspace_memberships;
+CREATE POLICY "ws_members_manage_admin" ON public.workspace_memberships
+  FOR ALL TO authenticated
+  USING (
+    public.has_workspace_role(workspace_id, ARRAY['owner','admin']::public.member_role[])
   )
   WITH CHECK (
-    user_id = auth.uid()
+    public.has_workspace_role(workspace_id, ARRAY['owner','admin']::public.member_role[])
+  );
+
+-- Conversations & Messages: conversation_id must belong to same user & workspace
+DROP POLICY IF EXISTS "conversations_member" ON public.conversations;
+CREATE POLICY "conversations_member" ON public.conversations
+  FOR ALL TO authenticated
+  USING (user_id = (select auth.uid()) AND public.is_workspace_member(workspace_id))
+  WITH CHECK (user_id = (select auth.uid()) AND public.is_workspace_member(workspace_id));
+
+DROP POLICY IF EXISTS "conv_messages_member" ON public.conversation_messages;
+CREATE POLICY "conv_messages_member" ON public.conversation_messages
+  FOR ALL TO authenticated
+  USING (
+    user_id = (select auth.uid()) AND public.is_workspace_member(workspace_id)
+  )
+  WITH CHECK (
+    user_id = (select auth.uid())
     AND public.is_workspace_member(workspace_id)
     AND EXISTS (
       SELECT 1 FROM public.conversations c
       WHERE c.id = conversation_id
         AND c.workspace_id = workspace_id
-        AND c.user_id = auth.uid()
+        AND c.user_id = (select auth.uid())
     )
   );
 
--- Tasks: project_id if supplied must belong to same workspace
+-- Projects & Tasks: project_id if supplied must belong to same workspace
+DROP POLICY IF EXISTS "projects_select_member" ON public.projects;
+CREATE POLICY "projects_select_member" ON public.projects
+  FOR SELECT TO authenticated
+  USING (public.is_workspace_member(workspace_id));
+
+DROP POLICY IF EXISTS "projects_write_editor" ON public.projects;
+CREATE POLICY "projects_write_editor" ON public.projects
+  FOR ALL TO authenticated
+  USING (
+    public.has_workspace_role(workspace_id, ARRAY['owner','admin','manager','member']::public.member_role[])
+  )
+  WITH CHECK (
+    public.has_workspace_role(workspace_id, ARRAY['owner','admin','manager','member']::public.member_role[])
+  );
+
+DROP POLICY IF EXISTS "tasks_select_member" ON public.tasks;
+CREATE POLICY "tasks_select_member" ON public.tasks
+  FOR SELECT TO authenticated
+  USING (public.is_workspace_member(workspace_id));
+
 DROP POLICY IF EXISTS "tasks_write_editor" ON public.tasks;
 CREATE POLICY "tasks_write_editor" ON public.tasks
-  FOR ALL USING (
+  FOR ALL TO authenticated
+  USING (
     public.has_workspace_role(workspace_id, ARRAY['owner','admin','manager','member']::public.member_role[])
   )
   WITH CHECK (
@@ -271,60 +388,76 @@ CREATE POLICY "tasks_write_editor" ON public.tasks
 -- Goals, Routines, Relationships: enforce workspace membership inside WITH CHECK too
 DROP POLICY IF EXISTS "goals_own" ON public.goals;
 CREATE POLICY "goals_own" ON public.goals
-  FOR ALL USING (owner_id = auth.uid() AND public.is_workspace_member(workspace_id))
-  WITH CHECK (owner_id = auth.uid() AND public.is_workspace_member(workspace_id));
+  FOR ALL TO authenticated
+  USING (owner_id = (select auth.uid()) AND public.is_workspace_member(workspace_id))
+  WITH CHECK (owner_id = (select auth.uid()) AND public.is_workspace_member(workspace_id));
 
 DROP POLICY IF EXISTS "routines_own" ON public.daily_routines;
 CREATE POLICY "routines_own" ON public.daily_routines
-  FOR ALL USING (owner_id = auth.uid() AND public.is_workspace_member(workspace_id))
-  WITH CHECK (owner_id = auth.uid() AND public.is_workspace_member(workspace_id));
+  FOR ALL TO authenticated
+  USING (owner_id = (select auth.uid()) AND public.is_workspace_member(workspace_id))
+  WITH CHECK (owner_id = (select auth.uid()) AND public.is_workspace_member(workspace_id));
 
 DROP POLICY IF EXISTS "relationships_own" ON public.relationships;
 CREATE POLICY "relationships_own" ON public.relationships
-  FOR ALL USING (owner_id = auth.uid() AND public.is_workspace_member(workspace_id))
-  WITH CHECK (owner_id = auth.uid() AND public.is_workspace_member(workspace_id));
+  FOR ALL TO authenticated
+  USING (owner_id = (select auth.uid()) AND public.is_workspace_member(workspace_id))
+  WITH CHECK (owner_id = (select auth.uid()) AND public.is_workspace_member(workspace_id));
 
 -- Memory Records: strict workspace + owner/visibility isolation on every verb
 DROP POLICY IF EXISTS "memory_select_scoped" ON public.memory_records;
 CREATE POLICY "memory_select_scoped" ON public.memory_records
-  FOR SELECT USING (
+  FOR SELECT TO authenticated
+  USING (
     public.is_workspace_member(workspace_id)
     AND (
-      owner_id = auth.uid()
+      owner_id = (select auth.uid())
       OR visibility IN ('workspace_team'::public.visibility_scope, 'organization'::public.visibility_scope)
     )
   );
 
 DROP POLICY IF EXISTS "memory_insert_own" ON public.memory_records;
 CREATE POLICY "memory_insert_own" ON public.memory_records
-  FOR INSERT WITH CHECK (
-    owner_id = auth.uid()
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    owner_id = (select auth.uid())
     AND public.is_workspace_member(workspace_id)
     AND (organization_id IS NULL OR public.is_org_member(organization_id))
   );
 
 DROP POLICY IF EXISTS "memory_update_own" ON public.memory_records;
 CREATE POLICY "memory_update_own" ON public.memory_records
-  FOR UPDATE USING (
-    owner_id = auth.uid() AND public.is_workspace_member(workspace_id)
+  FOR UPDATE TO authenticated
+  USING (
+    owner_id = (select auth.uid()) AND public.is_workspace_member(workspace_id)
   )
   WITH CHECK (
-    owner_id = auth.uid()
+    owner_id = (select auth.uid())
     AND public.is_workspace_member(workspace_id)
     AND (organization_id IS NULL OR public.is_org_member(organization_id))
   );
 
 DROP POLICY IF EXISTS "memory_delete_own" ON public.memory_records;
 CREATE POLICY "memory_delete_own" ON public.memory_records
-  FOR DELETE USING (
-    owner_id = auth.uid() AND public.is_workspace_member(workspace_id)
+  FOR DELETE TO authenticated
+  USING (
+    owner_id = (select auth.uid()) AND public.is_workspace_member(workspace_id)
   );
 
 -- Audit Logs: immutable append-only for authenticated self within own/member workspace
+DROP POLICY IF EXISTS "audit_select_scoped" ON public.audit_logs;
+CREATE POLICY "audit_select_scoped" ON public.audit_logs
+  FOR SELECT TO authenticated
+  USING (
+    user_id = (select auth.uid())
+    OR (workspace_id IS NOT NULL AND public.has_workspace_role(workspace_id, ARRAY['owner','admin']::public.member_role[]))
+  );
+
 DROP POLICY IF EXISTS "audit_insert_self" ON public.audit_logs;
 CREATE POLICY "audit_insert_self" ON public.audit_logs
-  FOR INSERT WITH CHECK (
-    user_id = auth.uid()
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    user_id = (select auth.uid())
     AND (workspace_id IS NULL OR public.is_workspace_member(workspace_id))
     AND (organization_id IS NULL OR public.is_org_member(organization_id))
   );
