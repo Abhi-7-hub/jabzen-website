@@ -12,6 +12,7 @@ export type PersistentMemoryCategory =
   | "personal"
   | "professional"
   | "preference"
+  | "communication"
   | "conversation"
   | "project"
   | "task"
@@ -20,8 +21,14 @@ export type PersistentMemoryCategory =
   | "relationship"
   | "decision"
   | "feedback"
+  | "workflow"
+  | "team"
+  | "behavioural"
   | "confirmed_fact"
   | "unconfirmed_info";
+
+export type EmbeddingStatus = "pending" | "indexed" | "failed" | "lexical_only";
+export type MemoryProposalStatus = "pending" | "approved" | "rejected" | "superseded";
 
 export type ConfirmationStatus = "confirmed" | "unconfirmed" | "ai_inferred" | "rejected";
 export type RetentionPolicy = "session" | "temporary_30d" | "temporary_90d" | "persistent";
@@ -48,8 +55,37 @@ export interface DbMemoryRecord {
   confirmation_status: ConfirmationStatus;
   visibility: VisibilityScope;
   retention_policy: RetentionPolicy;
+  importance?: number;
+  embedding_status?: EmbeddingStatus;
+  embedding_provider?: string | null;
+  embedding_model?: string | null;
+  embedding_dimension?: number | null;
+  embedding_error?: string | null;
+  source_conversation_id?: string | null;
+  last_retrieved_at?: string | null;
+  retrieval_count?: number;
   created_at: string;
   updated_at: string;
+  semantic_similarity?: number;
+  lexical_score?: number;
+  combined_score?: number;
+}
+
+export interface DbMemoryProposal {
+  id: string;
+  workspace_id: string;
+  user_id: string;
+  source_conversation_id: string | null;
+  category: PersistentMemoryCategory;
+  title: string;
+  content: string;
+  rationale: string | null;
+  importance: number;
+  confidence: number;
+  status: MemoryProposalStatus;
+  approved_memory_id: string | null;
+  created_at: string;
+  resolved_at: string | null;
 }
 
 export interface DbConversation {

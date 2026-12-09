@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { assembleAuthorizedContext } from "@/lib/ai/context-builder";
+import { handleConversationalMemoryAction } from "@/lib/ai/memory-lifecycle";
 import {
   insertConversationMessageSafe,
   updateConversationMessageSafe,
@@ -179,6 +180,17 @@ export async function POST(request: Request) {
     .eq("workspace_id", workspaceId)
     .eq("user_id", auth.user.id);
 
+  // Execute explicit remember/forget or lightweight proposal detection before context assembly
+  const memoryOutcome = retryAssistantMessageId
+    ? { event: null, systemFactNote: null }
+    : await handleConversationalMemoryAction({
+        supabase: auth.supabase,
+        userId: auth.user.id,
+        workspaceId,
+        conversationId,
+        message,
+      });
+
   // Assemble contextual intelligence strictly scoped to active user + workspace
   const ctx = await assembleAuthorizedContext({
     supabase: auth.supabase,
@@ -225,10 +237,15 @@ export async function POST(request: Request) {
           userMessageId,
           assistantMessageId,
           memoriesUsedCount: ctx.memoriesUsedCount,
+          retrievalMode: ctx.retrievalMode,
           workspaceName: ctx.workspaceName,
           workspaceScope: ctx.workspaceScope,
         })
       );
+
+      if (memoryOutcome.event) {
+        safeEnqueue(sseFrame("memory_event", memoryOutcome.event));
+      }
 
       try {
         const contextHistory =
@@ -253,6 +270,7 @@ export async function POST(request: Request) {
           {
             workspaceName: ctx.workspaceName,
             memoriesBlock: ctx.memoriesBlock,
+            memoryActionNote: memoryOutcome.systemFactNote,
             autonomyLevel: ctx.preferences.autonomy_level,
           }
         );

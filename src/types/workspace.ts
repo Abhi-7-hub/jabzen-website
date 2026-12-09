@@ -39,8 +39,14 @@ export type MemoryCategory =
   | "brand"
   | "decision"
   | "preference"
+  | "communication"
+  | "workflow"
+  | "goal"
+  | "routine"
+  | "relationship"
   | "feedback"
   | "behavioural"
+  | "confirmed_fact"
   | "working";
 
 export interface MemoryRecord {
@@ -50,10 +56,23 @@ export interface MemoryRecord {
   content: string;
   source: string;
   timestamp: string;
+  updatedAt?: string;
   ownership: string;
   confidence: number;
-  confirmationStatus: "confirmed" | "ai_inferred";
-  retentionPolicy: "persistent" | "session";
+  confirmationStatus: "confirmed" | "unconfirmed" | "ai_inferred" | "rejected";
+  retentionPolicy: "persistent" | "session" | "temporary_30d" | "temporary_90d";
+  visibility?: "private" | "workspace_team" | "organization";
+  importance?: number;
+  embeddingStatus?: "pending" | "indexed" | "failed" | "lexical_only";
+  embeddingProvider?: string | null;
+  embeddingModel?: string | null;
+  embeddingError?: string | null;
+  sourceConversationId?: string | null;
+  lastRetrievedAt?: string | null;
+  retrievalCount?: number;
+  semanticSimilarity?: number;
+  lexicalScore?: number;
+  combinedScore?: number;
 }
 
 export interface TaskRecord {

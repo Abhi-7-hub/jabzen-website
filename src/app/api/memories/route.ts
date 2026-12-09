@@ -1,4 +1,10 @@
 import { NextResponse } from "next/server";
+import { getEmbeddingConfigStatus } from "@/lib/ai/embeddings";
+import {
+  createMemoryWithEmbedding,
+  listWorkspaceMemoriesSafe,
+  updateMemoryWithReembed,
+} from "@/lib/ai/memory-lifecycle";
 import {
   recordAuditEvent,
   requireAuthenticatedContext,
@@ -9,9 +15,6 @@ import {
   UpdateMemorySchema,
   UuidSchema,
 } from "@/lib/validation/phase4";
-
-const MEMORY_COLUMNS =
-  "id, workspace_id, owner_id, category, title, content, source, confidence, confirmation_status, visibility, retention_policy, created_at, updated_at";
 
 export async function GET(request: Request) {
   const auth = await requireAuthenticatedContext();
@@ -27,18 +30,33 @@ export async function GET(request: Request) {
   const membership = await requireWorkspaceMembership(auth.supabase, auth.user.id, parsedId.data);
   if (!membership.ok) return membership.response;
 
-  const { data, error } = await auth.supabase
-    .from("memory_records")
-    .select(MEMORY_COLUMNS)
-    .eq("workspace_id", parsedId.data)
-    .order("created_at", { ascending: false })
-    .limit(100);
+  const category = searchParams.get("category")?.trim() || null;
+  const query = searchParams.get("q")?.trim().toLowerCase() || "";
 
-  if (error) {
-    return NextResponse.json({ error: "Failed to load workspace memories." }, { status: 500 });
+  const listed = await listWorkspaceMemoriesSafe({
+    supabase: auth.supabase,
+    workspaceId: parsedId.data,
+    category,
+    limit: 100,
+  });
+
+  if (listed.error) {
+    return NextResponse.json({ error: listed.error }, { status: 500 });
   }
 
-  return NextResponse.json({ memories: data ?? [] });
+  const filtered = query
+    ? listed.memories.filter(
+        (m) =>
+          m.title.toLowerCase().includes(query) ||
+          m.content.toLowerCase().includes(query) ||
+          m.category.toLowerCase().includes(query)
+      )
+    : listed.memories;
+
+  return NextResponse.json({
+    memories: filtered,
+    embeddingConfig: getEmbeddingConfigStatus(),
+  });
 }
 
 export async function POST(request: Request) {
@@ -68,46 +86,29 @@ export async function POST(request: Request) {
   );
   if (!membership.ok) return membership.response;
 
-  const confirmedAt =
-    parsed.data.confirmationStatus === "confirmed" ? new Date().toISOString() : null;
-
-  const { data, error } = await auth.supabase
-    .from("memory_records")
-    .insert({
-      owner_id: auth.user.id,
-      workspace_id: parsed.data.workspaceId,
-      category: parsed.data.category,
-      title: parsed.data.title,
-      content: parsed.data.content,
-      source: parsed.data.source,
-      confidence: parsed.data.confirmationStatus === "confirmed" ? 1.0 : 0.75,
-      confirmation_status: parsed.data.confirmationStatus,
-      visibility: parsed.data.visibility,
-      retention_policy: parsed.data.retentionPolicy,
-      confirmed_by: confirmedAt ? auth.user.id : null,
-      confirmed_at: confirmedAt,
-    })
-    .select(MEMORY_COLUMNS)
-    .single();
-
-  if (error || !data) {
-    return NextResponse.json({ error: "Unable to save memory record." }, { status: 500 });
-  }
-
-  await recordAuditEvent(auth.supabase, {
+  const res = await createMemoryWithEmbedding({
+    supabase: auth.supabase,
     userId: auth.user.id,
     workspaceId: parsed.data.workspaceId,
-    action: "memory.created",
-    resourceType: "memory_record",
-    resourceId: data.id,
-    metadata: {
-      category: data.category,
-      confirmation_status: data.confirmation_status,
-      visibility: data.visibility,
-    },
+    category: parsed.data.category,
+    title: parsed.data.title,
+    content: parsed.data.content,
+    source: parsed.data.source,
+    confirmationStatus: parsed.data.confirmationStatus,
+    visibility: parsed.data.visibility,
+    retentionPolicy: parsed.data.retentionPolicy,
+    importance: parsed.data.importance,
+    sourceConversationId: parsed.data.sourceConversationId ?? null,
   });
 
-  return NextResponse.json({ memory: data }, { status: 201 });
+  if (!res.ok || !res.memory) {
+    return NextResponse.json({ error: res.error || "Unable to save memory record." }, { status: res.status });
+  }
+
+  return NextResponse.json(
+    { memory: res.memory, duplicate: Boolean(res.duplicate) },
+    { status: res.status }
+  );
 }
 
 export async function PATCH(request: Request) {
@@ -137,50 +138,25 @@ export async function PATCH(request: Request) {
   );
   if (!membership.ok) return membership.response;
 
-  const updates: Record<string, unknown> = {};
-  if (parsed.data.title !== undefined) updates.title = parsed.data.title;
-  if (parsed.data.content !== undefined) updates.content = parsed.data.content;
-  if (parsed.data.visibility !== undefined) updates.visibility = parsed.data.visibility;
-  if (parsed.data.retentionPolicy !== undefined) {
-    updates.retention_policy = parsed.data.retentionPolicy;
-  }
-  if (parsed.data.confirmationStatus !== undefined) {
-    updates.confirmation_status = parsed.data.confirmationStatus;
-    if (parsed.data.confirmationStatus === "confirmed") {
-      updates.confirmed_by = auth.user.id;
-      updates.confirmed_at = new Date().toISOString();
-    }
-  }
-
-  if (Object.keys(updates).length === 0) {
-    return NextResponse.json({ error: "No updatable fields supplied." }, { status: 400 });
-  }
-
-  const { data, error } = await auth.supabase
-    .from("memory_records")
-    .update(updates)
-    .eq("id", parsed.data.id)
-    .eq("workspace_id", parsed.data.workspaceId)
-    .eq("owner_id", auth.user.id)
-    .select(MEMORY_COLUMNS)
-    .maybeSingle();
-
-  if (error) {
-    return NextResponse.json({ error: "Unable to update memory record." }, { status: 500 });
-  }
-  if (!data) {
-    return NextResponse.json({ error: "Memory record not found or forbidden." }, { status: 404 });
-  }
-
-  await recordAuditEvent(auth.supabase, {
+  const res = await updateMemoryWithReembed({
+    supabase: auth.supabase,
     userId: auth.user.id,
     workspaceId: parsed.data.workspaceId,
-    action: "memory.updated",
-    resourceType: "memory_record",
-    resourceId: data.id,
+    id: parsed.data.id,
+    category: parsed.data.category,
+    title: parsed.data.title,
+    content: parsed.data.content,
+    confirmationStatus: parsed.data.confirmationStatus,
+    visibility: parsed.data.visibility,
+    retentionPolicy: parsed.data.retentionPolicy,
+    importance: parsed.data.importance,
   });
 
-  return NextResponse.json({ memory: data });
+  if (!res.ok || !res.memory) {
+    return NextResponse.json({ error: res.error || "Unable to update memory record." }, { status: res.status });
+  }
+
+  return NextResponse.json({ memory: res.memory });
 }
 
 export async function DELETE(request: Request) {
@@ -230,5 +206,8 @@ export async function DELETE(request: Request) {
     resourceId: data.id,
   });
 
-  return NextResponse.json({ deletedId: data.id });
+  return NextResponse.json({
+    deletedId: data.id,
+    note: "Memory and embedding removed; original conversation messages remain intact.",
+  });
 }

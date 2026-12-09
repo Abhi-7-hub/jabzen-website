@@ -64,3 +64,19 @@ Defined cleanly in `src/lib/integrations/registry.ts` (all integrations remain m
 - `providers/ollama.ts`: Local Ollama adapter (`OLLAMA_BASE_URL` + `OLLAMA_MODEL`) for offline/private use.
 - `providers/openai.ts`: OpenAI-compatible REST adapter (`OPENAI_BASE_URL` customizable).
 - `orchestrator.ts`: Selects provider (`AI_PROVIDER=auto|ollama|gemini|openai|none`), enforces `AI_RATE_LIMIT_PER_MINUTE` + `AI_TIMEOUT_MS`, and returns an honest `503 configuration_required` when unconfigured (never fake AI replies).
+
+---
+
+## 5. Phase 6 Semantic Memory, Embeddings & Consent Lifecycle (`src/lib/ai/`)
+
+- **Embedding Engine (`src/lib/ai/embeddings/`):**
+  - `gemini.ts`: Uses verified free-tier `gemini-embedding-001` (`outputDimensionality: 768`, `RETRIEVAL_DOCUMENT` / `RETRIEVAL_QUERY`, L2-normalized to unit length before pgvector storage/querying).
+  - `ollama.ts`: Privacy-first local adapter (`/api/embed`) requiring exact `768`-dimension match to prevent mixing incompatible vector spaces.
+  - `index.ts`: Configurable via `EMBEDDING_PROVIDER=auto|gemini|ollama|none`, SHA-256 `content_hash` deduplication/no-op edit skip, shared `rate-limit.ts`, and honest `indexed` / `failed` / `lexical_only` status reporting.
+  - `credential-guard.ts`: Blocks private keys, API keys (`sk-`, `AIza`, `sb_secret_`), JWTs, passwords, PINs, and OTPs from entering `memory_records` or `memory_proposals`.
+- **Hybrid Retrieval (`src/lib/ai/memory-retrieval.ts`):**
+  - Invokes caller-RLS `SECURITY INVOKER` RPC `public.search_memories_hybrid` combining pgvector cosine similarity (`HNSW`), PostgreSQL `'simple'` full-text `ts_rank_cd`, `importance` (1–5), recency decay, and `confirmation_status = 'confirmed'` priority.
+  - Enforces minimum relevance thresholds, deduplicates >=85% overlapping entries, annotates conflicting preferences cleanly, updates `last_retrieved_at`, and falls back gracefully to lexical search before `0007` or when embeddings are unavailable.
+- **Controlled Lifecycle (`src/lib/ai/memory-lifecycle.ts` & `/api/memories/*`):**
+  - Supports `/api/memories` (CRUD + re-embed on text change), `/api/memories/search` (hybrid search), `/api/memories/proposals` (approve/reject pending proposals), and `/api/memories/reindex` (bounded batch <= 10).
+  - Handles explicit conversational `Remember`/`Forget` commands with DB-verified `<memory_action_result>` facts and queues lightweight pattern observations into `memory_proposals` (never auto-writing unapproved permanent memories).

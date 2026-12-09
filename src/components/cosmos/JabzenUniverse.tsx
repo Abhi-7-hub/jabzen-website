@@ -6,10 +6,13 @@ import { LivingCore } from "@/components/cosmos/LivingCore";
 import { JabzenWorkspace } from "@/components/workspace/JabzenWorkspace";
 import { INITIAL_MEMORIES } from "@/lib/workspace-data";
 import type { AiAvailabilityStatus } from "@/lib/ai/types";
+import type { RetrievalMode } from "@/lib/ai/memory-retrieval";
 import type {
   DbAuditLogRecord,
+  DbConsentRecord,
   DbConversation,
   DbConversationMessage,
+  DbMemoryProposal,
   DbMemoryRecord,
   DbWorkspaceSummary,
   SessionStatus,
@@ -39,6 +42,7 @@ const VALID_DB_CATEGORIES = new Set([
   "personal",
   "professional",
   "preference",
+  "communication",
   "conversation",
   "project",
   "task",
@@ -47,11 +51,17 @@ const VALID_DB_CATEGORIES = new Set([
   "relationship",
   "decision",
   "feedback",
+  "workflow",
+  "team",
+  "behavioural",
   "confirmed_fact",
   "unconfirmed_info",
 ]);
 
-function mapDbMemoryToUi(row: DbMemoryRecord, workspaceName: string): MemoryRecord {
+function mapDbMemoryToUi(
+  row: DbMemoryRecord & { conflictHint?: string },
+  workspaceName: string
+): MemoryRecord {
   return {
     id: row.id,
     category: (VALID_DB_CATEGORIES.has(row.category)
@@ -61,10 +71,23 @@ function mapDbMemoryToUi(row: DbMemoryRecord, workspaceName: string): MemoryReco
     content: row.content,
     source: row.source,
     timestamp: new Date(row.created_at).toLocaleDateString(),
+    updatedAt: row.updated_at,
     ownership: workspaceName,
     confidence: Number(row.confidence ?? 1),
-    confirmationStatus: row.confirmation_status === "confirmed" ? "confirmed" : "ai_inferred",
-    retentionPolicy: row.retention_policy === "session" ? "session" : "persistent",
+    confirmationStatus: row.confirmation_status,
+    retentionPolicy: row.retention_policy,
+    visibility: row.visibility,
+    importance: row.importance ?? 3,
+    embeddingStatus: row.embedding_status ?? "pending",
+    embeddingProvider: row.embedding_provider ?? null,
+    embeddingModel: row.embedding_model ?? null,
+    embeddingError: row.embedding_error ?? null,
+    sourceConversationId: row.source_conversation_id ?? null,
+    lastRetrievedAt: row.last_retrieved_at ?? null,
+    retrievalCount: row.retrieval_count ?? 0,
+    semanticSimilarity: row.semantic_similarity,
+    lexicalScore: row.lexical_score,
+    combinedScore: row.combined_score,
   };
 }
 
@@ -120,6 +143,15 @@ export function JabzenUniverse() {
   });
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [memories, setMemories] = useState<MemoryRecord[]>(INITIAL_MEMORIES);
+  const [memoryProposals, setMemoryProposals] = useState<DbMemoryProposal[]>([]);
+  const [memoryRetrievalMode, setMemoryRetrievalMode] = useState<RetrievalMode | null>(null);
+  const [embeddingConfig, setEmbeddingConfig] = useState<{
+    configured: boolean;
+    provider: string;
+    model: string | null;
+  } | null>(null);
+  const [memoryLearningConsent, setMemoryLearningConsent] = useState(true);
+  const [memoryNotice, setMemoryNotice] = useState<string | null>(null);
   const [auditLogs, setAuditLogs] = useState<DbAuditLogRecord[]>([]);
   const [dbErrorNotice, setDbErrorNotice] = useState<string | null>(null);
 
@@ -253,6 +285,8 @@ export function JabzenUniverse() {
     if (!workspaceOpen || !session.authenticated || !activeWorkspaceId) {
       if (!session.authenticated) {
         setMemories(INITIAL_MEMORIES);
+        setMemoryProposals([]);
+        setMemoryRetrievalMode(null);
         setAuditLogs([]);
         setConversations([]);
         setActiveConversationId(null);
@@ -269,8 +303,10 @@ export function JabzenUniverse() {
     const loadWorkspaceData = async () => {
       setDbErrorNotice(null);
       try {
-        const [memRes, prefRes, auditRes, convList] = await Promise.all([
+        const [memRes, propRes, consentRes, prefRes, auditRes, convList] = await Promise.all([
           fetch(`/api/memories?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
+          fetch(`/api/memories/proposals?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
+          fetch("/api/consents"),
           fetch("/api/preferences"),
           fetch(`/api/audit?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
           fetchConversationsList(activeWorkspaceId, ""),
@@ -279,8 +315,23 @@ export function JabzenUniverse() {
         if (cancelled) return;
 
         if (memRes.ok) {
-          const memJson = (await memRes.json()) as { memories?: DbMemoryRecord[] };
+          const memJson = (await memRes.json()) as {
+            memories?: DbMemoryRecord[];
+            embeddingConfig?: { configured: boolean; provider: string; model: string | null };
+          };
           setMemories((memJson.memories ?? []).map((m) => mapDbMemoryToUi(m, wsLabel)));
+          if (memJson.embeddingConfig) setEmbeddingConfig(memJson.embeddingConfig);
+        }
+        if (propRes.ok) {
+          const propJson = (await propRes.json()) as { proposals?: DbMemoryProposal[] };
+          setMemoryProposals(propJson.proposals ?? []);
+        }
+        if (consentRes.ok) {
+          const consentJson = (await consentRes.json()) as { consents?: DbConsentRecord[] };
+          const latest = (consentJson.consents ?? []).find(
+            (c) => c.consent_scope === "memory_learning"
+          );
+          if (latest) setMemoryLearningConsent(Boolean(latest.granted));
         }
         if (prefRes.ok) {
           const prefJson = (await prefRes.json()) as {
@@ -492,6 +543,28 @@ export function JabzenUniverse() {
                   )
                 );
               }
+            } else if (currentEvent === "memory_event") {
+              const action = payload.action as string | undefined;
+              const summary = (payload.summary as string | undefined) || null;
+              const prop = payload.proposal as DbMemoryProposal | undefined;
+              if (summary) setMemoryNotice(summary);
+              if (action === "proposed" && prop) {
+                setMemoryProposals((prev) => [prop, ...prev.filter((p) => p.id !== prop.id)]);
+              } else if (
+                (action === "saved" || action === "deleted" || action === "duplicate") &&
+                activeWorkspaceId
+              ) {
+                const activeWs = session.workspaces.find((w) => w.id === activeWorkspaceId);
+                void fetch(`/api/memories?workspaceId=${encodeURIComponent(activeWorkspaceId)}`)
+                  .then((r) => (r.ok ? r.json() : null))
+                  .then((j: { memories?: DbMemoryRecord[] } | null) => {
+                    if (j?.memories) {
+                      setMemories(
+                        j.memories.map((m) => mapDbMemoryToUi(m, activeWs?.name || "Workspace"))
+                      );
+                    }
+                  });
+              }
             } else if (currentEvent === "delta") {
               const textChunk = (payload.text as string) || "";
               if (textChunk) {
@@ -596,6 +669,7 @@ export function JabzenUniverse() {
     [
       activeWorkspaceId,
       activeConversationId,
+      session.workspaces,
       isSending,
       language,
       conversationSearch,
@@ -866,8 +940,14 @@ export function JabzenUniverse() {
   const handleAddMemory = async (
     title: string,
     content: string,
-    category: MemoryRecord["category"]
+    category: MemoryRecord["category"],
+    options?: {
+      importance?: number;
+      visibility?: MemoryRecord["visibility"];
+      retentionPolicy?: MemoryRecord["retentionPolicy"];
+    }
   ) => {
+    setMemoryNotice(null);
     if (session.authenticated && activeWorkspaceId) {
       const dbCategory = VALID_DB_CATEGORIES.has(category) ? category : "professional";
       const res = await fetch("/api/memories", {
@@ -880,22 +960,29 @@ export function JabzenUniverse() {
           content,
           source: "User Confirmed",
           confirmationStatus: "confirmed",
-          visibility: "private",
-          retentionPolicy: "persistent",
+          visibility: options?.visibility || "private",
+          retentionPolicy: options?.retentionPolicy || "persistent",
+          importance: options?.importance ?? 3,
         }),
       });
-      if (res.ok) {
-        const json = (await res.json()) as { memory?: DbMemoryRecord };
-        if (json.memory) {
-          const activeWs = session.workspaces.find((w) => w.id === activeWorkspaceId);
-          setMemories((prev) => [
-            mapDbMemoryToUi(json.memory!, activeWs?.name || "Workspace"),
-            ...prev,
-          ]);
-          return;
+      const json = (await res.json().catch(() => ({}))) as {
+        memory?: DbMemoryRecord;
+        duplicate?: boolean;
+        error?: string;
+      };
+      if (res.ok && json.memory) {
+        const activeWs = session.workspaces.find((w) => w.id === activeWorkspaceId);
+        const mapped = mapDbMemoryToUi(json.memory, activeWs?.name || "Workspace");
+        if (json.duplicate) {
+          setMemoryNotice(`Duplicate skipped: "${mapped.title}" is already saved.`);
+        } else {
+          setMemories((prev) => [mapped, ...prev]);
+          setMemoryNotice(`Saved "${mapped.title}" (${mapped.embeddingStatus || "pending"}).`);
         }
+        return;
       }
-      setDbErrorNotice("Failed to persist memory to Supabase.");
+      setMemoryNotice(json.error || "Failed to persist memory to Supabase.");
+      setDbErrorNotice(json.error || "Failed to persist memory to Supabase.");
       return;
     }
 
@@ -911,9 +998,173 @@ export function JabzenUniverse() {
         confidence: 1.0,
         confirmationStatus: "confirmed",
         retentionPolicy: "session",
+        importance: options?.importance ?? 3,
+        embeddingStatus: "lexical_only",
       },
       ...prev,
     ]);
+  };
+
+  const handleEditMemory = async (
+    id: string,
+    patch: {
+      title?: string;
+      content?: string;
+      category?: MemoryRecord["category"];
+      importance?: number;
+      confirmationStatus?: MemoryRecord["confirmationStatus"];
+    }
+  ) => {
+    if (session.authenticated && activeWorkspaceId) {
+      const res = await fetch("/api/memories", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          workspaceId: activeWorkspaceId,
+          title: patch.title,
+          content: patch.content,
+          category:
+            patch.category && VALID_DB_CATEGORIES.has(patch.category) ? patch.category : undefined,
+          importance: patch.importance,
+          confirmationStatus: patch.confirmationStatus,
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        memory?: DbMemoryRecord;
+        error?: string;
+      };
+      if (res.ok && json.memory) {
+        const activeWs = session.workspaces.find((w) => w.id === activeWorkspaceId);
+        const mapped = mapDbMemoryToUi(json.memory, activeWs?.name || "Workspace");
+        setMemories((prev) => prev.map((m) => (m.id === id ? mapped : m)));
+        setMemoryNotice(`Updated "${mapped.title}".`);
+      } else {
+        setMemoryNotice(json.error || "Unable to update memory record.");
+      }
+      return;
+    }
+    setMemories((prev) =>
+      prev.map((m) =>
+        m.id === id
+          ? {
+              ...m,
+              title: patch.title ?? m.title,
+              content: patch.content ?? m.content,
+              category: patch.category ?? m.category,
+              importance: patch.importance ?? m.importance,
+              confirmationStatus: patch.confirmationStatus ?? m.confirmationStatus,
+            }
+          : m
+      )
+    );
+  };
+
+  const handleSearchMemories = async (query: string, category?: string) => {
+    if (!session.authenticated || !activeWorkspaceId) return;
+    const activeWs = session.workspaces.find((w) => w.id === activeWorkspaceId);
+    const trimmed = query.trim();
+
+    if (!trimmed) {
+      const params = new URLSearchParams({ workspaceId: activeWorkspaceId });
+      if (category && category !== "all") params.set("category", category);
+      const res = await fetch(`/api/memories?${params.toString()}`);
+      if (res.ok) {
+        const json = (await res.json()) as { memories?: DbMemoryRecord[] };
+        setMemories((json.memories ?? []).map((m) => mapDbMemoryToUi(m, activeWs?.name || "Workspace")));
+        setMemoryRetrievalMode(null);
+      }
+      return;
+    }
+
+    const res = await fetch("/api/memories/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        workspaceId: activeWorkspaceId,
+        query: trimmed,
+        category: category && category !== "all" ? category : undefined,
+        limit: 12,
+      }),
+    });
+    if (res.ok) {
+      const json = (await res.json()) as {
+        memories?: DbMemoryRecord[];
+        retrievalMode?: RetrievalMode;
+        embeddingNotice?: string | null;
+      };
+      setMemories((json.memories ?? []).map((m) => mapDbMemoryToUi(m, activeWs?.name || "Workspace")));
+      setMemoryRetrievalMode(json.retrievalMode ?? null);
+      if (json.embeddingNotice) setMemoryNotice(json.embeddingNotice);
+    }
+  };
+
+  const handleResolveProposal = async (proposalId: string, action: "approve" | "reject") => {
+    if (!session.authenticated || !activeWorkspaceId) return;
+    const res = await fetch("/api/memories/proposals", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: proposalId, workspaceId: activeWorkspaceId, action }),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      memory?: DbMemoryRecord | null;
+      error?: string;
+    };
+    if (res.ok) {
+      setMemoryProposals((prev) => prev.filter((p) => p.id !== proposalId));
+      if (action === "approve" && json.memory) {
+        const activeWs = session.workspaces.find((w) => w.id === activeWorkspaceId);
+        const mapped = mapDbMemoryToUi(json.memory, activeWs?.name || "Workspace");
+        setMemories((prev) => [mapped, ...prev]);
+        setMemoryNotice(`Approved & saved "${mapped.title}" (${mapped.embeddingStatus || "indexed"}).`);
+      } else {
+        setMemoryNotice("Suggested memory rejected.");
+      }
+    } else {
+      setMemoryNotice(json.error || "Unable to resolve memory proposal.");
+    }
+  };
+
+  const handleReindexMemories = async () => {
+    if (!session.authenticated || !activeWorkspaceId) return;
+    const res = await fetch("/api/memories/reindex", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workspaceId: activeWorkspaceId, limit: 10 }),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      attempted?: number;
+      indexedCount?: number;
+      failedCount?: number;
+      error?: string;
+    };
+    if (res.ok) {
+      setMemoryNotice(
+        `Reindex complete: ${json.indexedCount ?? 0} indexed, ${json.failedCount ?? 0} failed (of ${json.attempted ?? 0}).`
+      );
+      await handleSearchMemories("", "all");
+    } else {
+      setMemoryNotice(json.error || "Reindex could not run.");
+    }
+  };
+
+  const handleToggleMemoryConsent = async (granted: boolean) => {
+    setMemoryLearningConsent(granted);
+    if (!session.authenticated) return;
+    await fetch("/api/consents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        workspaceId: activeWorkspaceId,
+        consentScope: "memory_learning",
+        granted,
+      }),
+    });
+    setMemoryNotice(
+      granted
+        ? "Consent granted: JABZEN can suggest helpful memories for your approval."
+        : "Consent paused: JABZEN will not suggest automatic memory proposals."
+    );
   };
 
   const handleDeleteMemory = async (id: string) => {
@@ -924,6 +1175,7 @@ export function JabzenUniverse() {
       );
       if (res.ok) {
         setMemories((prev) => prev.filter((m) => m.id !== id));
+        setMemoryNotice("Memory and vector removed; original conversation messages stay intact.");
       } else {
         setDbErrorNotice("Unable to delete memory record.");
       }
@@ -1060,7 +1312,18 @@ export function JabzenUniverse() {
         onRequestVoice={handleSingleCoreActivate}
         onReturnToCore={() => setWorkspaceOpen(false)}
         memories={memories}
+        memoryProposals={memoryProposals}
+        memoryRetrievalMode={memoryRetrievalMode}
+        embeddingConfig={embeddingConfig}
+        memoryLearningConsent={memoryLearningConsent}
+        memoryNotice={memoryNotice}
+        onDismissMemoryNotice={() => setMemoryNotice(null)}
         onAddMemory={handleAddMemory}
+        onEditMemory={handleEditMemory}
+        onSearchMemories={handleSearchMemories}
+        onResolveProposal={handleResolveProposal}
+        onReindexMemories={handleReindexMemories}
+        onToggleMemoryConsent={handleToggleMemoryConsent}
         onDeleteMemory={handleDeleteMemory}
         voiceNotice={voiceNotice}
         aiConfigured={aiConfigured}

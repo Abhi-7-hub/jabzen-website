@@ -10,8 +10,10 @@
     "typecheck": "tsc --noEmit",
     "test:security": "node --test tests/security-phase4.mjs",
     "test:phase5": "node --test tests/security-phase5.mjs",
+    "test:phase6": "node --test tests/security-phase6.mjs",
     "verify:rls": "node scripts/verify-supabase-rls.mjs",
-    "verify:phase5": "node scripts/verify-phase5-e2e.mjs"
+    "verify:phase5": "node scripts/verify-phase5-e2e.mjs",
+    "verify:phase6": "node scripts/verify-phase6-e2e.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

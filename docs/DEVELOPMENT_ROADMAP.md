@@ -9,14 +9,16 @@
   - Provider-independent AI abstraction (`ollama`, `gemini`, `openai`-compatible) with timeouts, rate limiting, bounded retries/failover, fail-closed `503`, and live verified free-tier Gemini connectivity (`gemini-3.5-flash-lite`), including natural Hindi/English/Hinglish multi-turn browser verification.
   - Personal Digital Twin modular integration registry (`src/lib/integrations/registry.ts`).
   - Automated security test suite (`tests/security-phase4.mjs`) and live multi-tenant RLS harness (`scripts/verify-supabase-rls.mjs`).
-- **Phase 5 (Backend & Persistence Verified — Pending Manual Browser Verification):**
+- **Phase 5 (Completed & User-Accepted — Persistent Conversation & Contextual Intelligence):**
   - Supabase migration `0006_phase5_conversations_hardening.sql` applied (`20261209181929`): `status`, `client_request_id`, `metadata`, `idx_conv_messages_dedup`, `idx_conversations_ws_user_updated`, `idx_conv_messages_conv_created`, and `private.bump_conversation_updated_at()` trigger.
   - PostgreSQL-backed `conversations` and `conversation_messages` persistence (`/api/conversations`, `/api/conversations/[id]`, `src/lib/ai/message-persistence.ts`), safe deduplication, rename, search, delete, and session/refresh restoration.
   - Real server-side SSE streaming (`/api/ai/chat/stream`, Gemini SSE `streamComplete` with zero-duplicate pre-first-byte failover), event-driven core states (`thinking` → `speaking` → `completed` / `error`), Stop (preserving partial `interrupted` replies), and Retry without duplicate user messages.
-  - Contextual intelligence (`src/lib/ai/context-builder.ts`) combining JABZEN identity, workspace scope isolation (`personal` / `professional`), user preferences, token-budgeted history & authorized memories wrapped as untrusted reference data (no automatic long-term memory writes).
-  - Minimal workspace controls (`+ New`, History drawer, Search, Rename, Delete, safe React Markdown + Code copy, Copy reply, Stop, Retry) preserving the silent cosmic homepage.
-  - Live automated verification (`npm run verify:phase5`, `npm run verify:rls`, `npm run test:security`, `npm run test:phase5`) passed cleanly; manual desktop/mobile browser testing checklist in `docs/MANUAL_BROWSER_TESTING.md` awaits user check.
-- **Phase 6:** Persistent user-controlled memory CRUD + `pgvector` embeddings & semantic retrieval.
+  - All 10 Phase 5 manual desktop & mobile browser acceptance checks confirmed complete by user.
+- **Phase 6 (In Progress — Semantic Memory & Retrieval Intelligence · Awaiting `0007` Approval):**
+  - Drafted migration `supabase/migrations/0007_phase6_semantic_memory.sql` (not yet applied remotely): extends `memory_category` (`communication`, `workflow`, `team`, `behavioural`), extends `memory_records` with `importance`, `embedding_status/provider/model/dimension/error`, `content_hash`, `last_retrieved_at`, `retrieval_count`, `source_conversation_id`, stored `simple` `tsvector`, `HNSW` cosine index, `public.memory_proposals`, `SECURITY INVOKER` `search_memories_hybrid`, and `mark_memories_retrieved`.
+  - Provider-independent embedding engine (`src/lib/ai/embeddings/*`): live-verified `gemini-embedding-001` (`768`-dim L2-normalized vectors), local privacy-first Ollama adapter, dimension-mismatch blocker, rate limiter, and `simple` lexical fallback.
+  - Controlled memory lifecycle (`Observe → Identify → Propose → Confirm → Store → Retrieve → Review → Update/Delete`): sensitive credential blocker, deduplication, conflict detection, explicit `Remember`/`Forget` conversation commands, consent-gated `memory_proposals`, and extended AI Memory UI (search, category filter, inline edit, proposal queue, reindex, consent toggle, JSON export).
+  - Pending: user review & approval of `0007`, live post-`0007` Supabase semantic/isolation E2E run (`npm run verify:phase6`), and Phase 6 manual browser acceptance.
 - **Phase 7:** Natural voice pipeline (consent-gated speech input + responsive spoken output / barge-in).
 - **Phase 8–9:** Verified project/task lifecycle + proactive background monitoring & contextual questioning.
 - **Phase 10–12:** Permissioned Autonomy Levels 1–5, Gmail/Calendar/Sheets/Drive/Social integrations, personal testing, and IGPL 11-franchise team testing.

@@ -1,28 +1,36 @@
-# Manual Browser Verification Checklist (Phase 1, Phase 4 & Phase 5)
+# Manual Browser Verification Checklist (Phase 5 Accepted + Phase 6 Checklist)
 
-Because automated headless browser tools (`chrome_devtools` MCP) are not connected in this session, run the following manual verification in Chrome / Safari on desktop and mobile against **http://localhost:3000** (or **https://jabzen.com** for the static preview):
+## Phase 1, Phase 4 & Phase 5 Manual Acceptance (Completed by User)
 
-1. **Galaxy Homepage Minimalism (`/`)**
+All 10 manual browser acceptance tests for the cosmic homepage, Living Core interactions, voice consent, streaming SSE responses, Stop/Interrupted recovery, Retry, conversation history persistence, workspace separation, and mobile/reduced-motion layout were confirmed complete by the user.
+
+---
+
+## Phase 6 Semantic Memory Manual Acceptance Checklist (Desktop & Mobile)
+
+Run these interactive checks in Chrome / Safari against **http://localhost:3000** once migration `0007_phase6_semantic_memory.sql` is approved and applied:
+
+1. **Silent Homepage Regression (`/`)**
    - Open `http://localhost:3000`.
-   - Confirm only the deep-space starfield and centered luminous cosmic core are visible.
-   - Confirm zero navbars, sidebars, headers, footers, cards, chat inputs, or welcome text appear.
-2. **Single-Click Voice Consent**
-   - Click the core **once** (wait ~300ms).
-   - Confirm the `"Enable Voice Interaction?"` `<dialog>` opens centered over a dimmed backdrop.
-   - Confirm microphone indicator in your browser tab does **not** activate until you click **Allow Voice**.
-   - Click outside the dialog or press `Esc` to confirm light-dismiss works cleanly.
-3. **Double-Click Workspace Transition & Keyboard Accessibility**
-   - Double-click the cosmic core (or focus with `Tab` and press `Shift + Enter`).
-   - Confirm the core smoothly scales/fades into the centered minimal workspace `<dialog>`.
-4. **Real-Time Streaming, Markdown, Stop & Retry (Phase 5)**
-   - Sign in under **Account & Security** (`Env: Configured · Schema: Ready`).
-   - Send a prompt requiring Markdown/code formatting (e.g., ask for a numbered checklist + a TypeScript snippet).
-   - Confirm progressive token streaming as chunks arrive, cosmic core transitions (`thinking` -> `speaking` -> `completed`), and code blocks offer working **Copy** buttons.
-   - Start a longer generation and click the **Stop** button mid-stream -> verify partial text persists with an `Interrupted` badge, survives page reload, and **Retry** regenerates cleanly without duplicating your user message.
-5. **Conversation Persistence, Search, Rename, Delete & Workspace Isolation (Phase 5)**
-   - Refresh the browser (`Cmd+R`) and re-open the workspace -> confirm the active conversation and messages restore cleanly from PostgreSQL.
-   - Click **History**, search by title, **Rename** a conversation, click **+ New**, and **Delete** a test conversation.
-   - Add a private memory in `Personal` scope, switch to `Professional` scope, and confirm `Personal` memories and conversations stay strictly separated.
-6. **Remaining Security & Mobile / Reduced-Motion Checks**
-   - Review Supabase Dashboard → Authentication for the `auth_leaked_password_protection` Advisor notice (only enable if included under Free Tier; do not activate paid billing).
-   - Test Chrome DevTools mobile viewport (`iPhone 14` / `Pixel 7`) double-tap + zero horizontal overflow, and `prefers-reduced-motion: reduce`.
+   - Confirm only the cosmic starfield and centered luminous core appear — zero extra navbars, text, badges, or memory controls on the homepage.
+2. **Account & Embedding Status**
+   - Double-click the core, open **Account & Security**, verify authentication (`nppfnoymlbnrfgprfehe`), then open **AI Memory**.
+   - Confirm header displays live embedding status (`gemini (gemini-embedding-001)` or `Lexical fallback`).
+3. **Manual Memory Create, Edit, Category Filter & Provenance**
+   - Create a `communication` preference (e.g., *"Short natural captions without generic AI phrases"*) with Importance `P5`.
+   - Confirm badge shows `indexed` (when Gemini quota available) or honest fallback status.
+   - Edit the memory title/content inline -> verify updated provenance (`updated`, source, visibility, retention) saves cleanly.
+4. **Semantic Search with Differently Worded Queries**
+   - In **AI Memory** search, enter *"social media post tone guidelines"* (different wording from caption text).
+   - Confirm matching semantic result returns with `% match` indicator and `Active search mode: hybrid`.
+5. **Cross-Conversation Recall & Explicit "Remember" / "Forget"**
+   - In **Conversation**, say: *"Remember that all IGPL matchday creatives require two-step franchise signoff."*
+   - Confirm subtle notice pill confirms DB storage (`Saved to memory...`), open **+ New** conversation, and ask: *"What is our approval workflow before matchday creative publishing?"* -> confirm JABZEN recalls the two-step signoff.
+   - Say: *"Forget my rule about short natural captions"* -> confirm deletion notice AND confirm JABZEN notes that original conversation history remains intact. Re-run search to verify deleted memory no longer appears.
+6. **Consent-Gated Memory Proposals & Sensitive Credential Protection**
+   - Share a steady pattern in chat (e.g., *"I usually prefer Monday morning team briefings"*). Confirm a non-intrusive **Suggested Memory** banner appears above the composer and queues under **AI Memory** (`Approve` / `Reject`).
+   - Test saving a fake secret (`"My password is test123"`): verify it is rejected cleanly (`400`) and never saved.
+   - Test toggling `Suggestions: On/Paused` consent button in **AI Memory**.
+7. **Workspace Isolation, Export & Mobile Layout**
+   - Verify Personal workspace memories do not bleed into Professional (`IGPL`) workspace answers or search results.
+   - Test **Export JSON**, Chrome DevTools mobile viewport (`iPhone 14` / `Pixel 7`), zero horizontal overflow, and `prefers-reduced-motion: reduce`.

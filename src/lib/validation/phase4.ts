@@ -15,6 +15,7 @@ export const MemoryCategorySchema = z.enum([
   "personal",
   "professional",
   "preference",
+  "communication",
   "conversation",
   "project",
   "task",
@@ -23,6 +24,9 @@ export const MemoryCategorySchema = z.enum([
   "relationship",
   "decision",
   "feedback",
+  "workflow",
+  "team",
+  "behavioural",
   "confirmed_fact",
   "unconfirmed_info",
 ]);
@@ -56,16 +60,20 @@ export const CreateMemorySchema = z.object({
   confirmationStatus: ConfirmationStatusSchema.default("confirmed"),
   visibility: VisibilityScopeSchema.default("private"),
   retentionPolicy: RetentionPolicySchema.default("persistent"),
+  importance: z.coerce.number().int().min(1).max(5).default(3),
+  sourceConversationId: UuidSchema.nullable().optional(),
 });
 
 export const UpdateMemorySchema = z.object({
   id: UuidSchema,
   workspaceId: UuidSchema,
+  category: MemoryCategorySchema.optional(),
   title: z.string().trim().min(1).max(120).optional(),
   content: z.string().trim().min(1).max(4000).optional(),
   confirmationStatus: ConfirmationStatusSchema.optional(),
   visibility: VisibilityScopeSchema.optional(),
   retentionPolicy: RetentionPolicySchema.optional(),
+  importance: z.coerce.number().int().min(1).max(5).optional(),
 });
 
 export const UpdatePreferencesSchema = z.object({

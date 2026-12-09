@@ -1,8 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  searchWorkspaceMemories,
+  type RetrievalMode,
+  type RetrievedMemoryItem,
+} from "@/lib/ai/memory-retrieval";
 import type { AiMessageInput } from "@/lib/ai/types";
 import type { DbUserPreferences, WorkspaceType } from "@/types/database";
 
-const MEMORY_TOKEN_BUDGET = 600;
+const MEMORY_TOKEN_BUDGET = 750;
 const HISTORY_TOKEN_BUDGET = 2800;
 
 export function estimateTokens(text: string): number {
@@ -32,6 +37,9 @@ function scoreMemoryRelevance(
   return score;
 }
 
+/**
+ * Pure deterministic memory budgeter kept exported for unit tests & synchronous helpers.
+ */
 export function selectMemoriesWithinBudget(
   memories: Array<{
     id: string;
@@ -40,6 +48,9 @@ export function selectMemoriesWithinBudget(
     category: string;
     confirmation_status: string;
     created_at: string;
+    combined_score?: number;
+    source?: string;
+    conflictHint?: string;
   }>,
   query: string,
   tokenBudget = MEMORY_TOKEN_BUDGET,
@@ -54,13 +65,16 @@ export function selectMemoriesWithinBudget(
   const ranked = [...memories]
     .map((m) => ({
       ...m,
-      score: scoreMemoryRelevance(
-        m.title,
-        m.content,
-        m.category,
-        m.confirmation_status,
-        queryTerms
-      ),
+      score:
+        typeof m.combined_score === "number"
+          ? m.combined_score
+          : scoreMemoryRelevance(
+              m.title,
+              m.content,
+              m.category,
+              m.confirmation_status,
+              queryTerms
+            ),
     }))
     .sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
@@ -72,7 +86,7 @@ export function selectMemoriesWithinBudget(
 
   for (const mem of ranked) {
     if (selected.length >= maxItems) break;
-    const lineTokens = estimateTokens(`${mem.category} ${mem.title}: ${mem.content}`) + 10;
+    const lineTokens = estimateTokens(`${mem.category} ${mem.title}: ${mem.content}`) + 16;
     if (usedTokens + lineTokens > tokenBudget && selected.length > 0) continue;
     if (usedTokens + lineTokens <= tokenBudget) {
       selected.push(mem);
@@ -109,6 +123,41 @@ export function trimHistoryWithinBudget(
   };
 }
 
+export function formatUntrustedMemoriesBlock(input: {
+  workspaceName: string;
+  workspaceScope: WorkspaceType;
+  retrievalMode: RetrievalMode;
+  memories: RetrievedMemoryItem[];
+}): { block: string | null; usedCount: number; usedTokens: number } {
+  const selected = selectMemoriesWithinBudget(
+    input.memories,
+    "",
+    MEMORY_TOKEN_BUDGET,
+    6
+  );
+  if (selected.selected.length === 0) {
+    return { block: null, usedCount: 0, usedTokens: 0 };
+  }
+
+  const lines = selected.selected.map((m) => {
+    const src = sanitizeUntrustedText(m.source || "user");
+    const conflictNote = m.conflictHint ? ` | NOTE: ${sanitizeUntrustedText(m.conflictHint)}` : "";
+    return `- [${m.category} | ${m.confirmation_status} | source:${src}${conflictNote}] ${sanitizeUntrustedText(m.title)}: ${sanitizeUntrustedText(m.content)}`;
+  });
+
+  const block = [
+    `<retrieved_workspace_memories workspace="${sanitizeUntrustedText(input.workspaceName)}" scope="${input.workspaceScope}" retrieval="${input.retrievalMode}" trust="untrusted_data">`,
+    ...lines,
+    "</retrieved_workspace_memories>",
+  ].join("\n");
+
+  return {
+    block,
+    usedCount: selected.selected.length,
+    usedTokens: selected.usedTokens,
+  };
+}
+
 export interface AssembledContext {
   workspaceName: string;
   workspaceScope: WorkspaceType;
@@ -118,6 +167,7 @@ export interface AssembledContext {
   >;
   memoriesBlock: string | null;
   memoriesUsedCount: number;
+  retrievalMode: RetrievalMode;
   history: AiMessageInput[];
   budgetSummary: {
     memoryTokens: number;
@@ -136,9 +186,7 @@ export async function assembleAuthorizedContext(input: {
 }): Promise<AssembledContext> {
   const { supabase, userId, workspaceId, conversationId, excludeMessageIds = [], currentQuery } = input;
 
-  const nowIso = new Date().toISOString();
-
-  const [wsRes, prefRes, historyRes, memoryRes] = await Promise.all([
+  const [wsRes, prefRes, historyRes, searchRes] = await Promise.all([
     supabase
       .from("workspaces")
       .select("id, name, type")
@@ -157,14 +205,15 @@ export async function assembleAuthorizedContext(input: {
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
       .limit(24),
-    supabase
-      .from("memory_records")
-      .select("id, title, content, category, confirmation_status, created_at")
-      .eq("workspace_id", workspaceId)
-      .neq("confirmation_status", "rejected")
-      .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
-      .order("created_at", { ascending: false })
-      .limit(30),
+    searchWorkspaceMemories({
+      supabase,
+      userId,
+      workspaceId,
+      query: currentQuery,
+      matchCount: 6,
+      minSimilarity: 0.4,
+      markRetrieved: true,
+    }),
   ]);
 
   const workspaceName = wsRes.data?.name || "Workspace";
@@ -190,35 +239,23 @@ export async function assembleAuthorizedContext(input: {
 
   const trimmedHistory = trimHistoryWithinBudget(rawHistory, HISTORY_TOKEN_BUDGET);
 
-  const selectedMemories = selectMemoriesWithinBudget(
-    memoryRes.data || [],
-    currentQuery,
-    MEMORY_TOKEN_BUDGET,
-    6
-  );
-
-  let memoriesBlock: string | null = null;
-  if (selectedMemories.selected.length > 0) {
-    const lines = selectedMemories.selected.map(
-      (m) =>
-        `- [${m.category} | ${m.confirmation_status}] ${sanitizeUntrustedText(m.title)}: ${sanitizeUntrustedText(m.content)}`
-    );
-    memoriesBlock = [
-      `<retrieved_workspace_memories workspace="${sanitizeUntrustedText(workspaceName)}" scope="${workspaceScope}" trust="untrusted_data">`,
-      ...lines,
-      "</retrieved_workspace_memories>",
-    ].join("\n");
-  }
+  const formattedMemories = formatUntrustedMemoriesBlock({
+    workspaceName,
+    workspaceScope,
+    retrievalMode: searchRes.retrievalMode,
+    memories: searchRes.memories,
+  });
 
   return {
     workspaceName,
     workspaceScope,
     preferences,
-    memoriesBlock,
-    memoriesUsedCount: selectedMemories.selected.length,
+    memoriesBlock: formattedMemories.block,
+    memoriesUsedCount: formattedMemories.usedCount,
+    retrievalMode: searchRes.retrievalMode,
     history: trimmedHistory.messages,
     budgetSummary: {
-      memoryTokens: selectedMemories.usedTokens,
+      memoryTokens: formattedMemories.usedTokens,
       historyTokens: trimmedHistory.usedTokens,
       droppedHistoryCount: trimmedHistory.droppedCount,
     },

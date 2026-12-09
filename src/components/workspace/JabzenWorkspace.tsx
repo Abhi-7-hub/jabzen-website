@@ -31,9 +31,11 @@ import { MarkdownMessage } from "@/components/workspace/MarkdownMessage";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { PORTFOLIO_DATA } from "@/lib/workspace-data";
 import type { AiAvailabilityStatus } from "@/lib/ai/types";
+import type { RetrievalMode } from "@/lib/ai/memory-retrieval";
 import type {
   DbAuditLogRecord,
   DbConversation,
+  DbMemoryProposal,
   SessionStatus,
 } from "@/types/database";
 import type {
@@ -73,7 +75,36 @@ interface JabzenWorkspaceProps {
   onRequestVoice: () => void;
   onReturnToCore: () => void;
   memories: MemoryRecord[];
-  onAddMemory: (title: string, content: string, category: MemoryRecord["category"]) => void;
+  memoryProposals: DbMemoryProposal[];
+  memoryRetrievalMode: RetrievalMode | null;
+  embeddingConfig: { configured: boolean; provider: string; model: string | null } | null;
+  memoryLearningConsent: boolean;
+  memoryNotice: string | null;
+  onDismissMemoryNotice: () => void;
+  onAddMemory: (
+    title: string,
+    content: string,
+    category: MemoryRecord["category"],
+    options?: {
+      importance?: number;
+      visibility?: MemoryRecord["visibility"];
+      retentionPolicy?: MemoryRecord["retentionPolicy"];
+    }
+  ) => void;
+  onEditMemory: (
+    id: string,
+    patch: {
+      title?: string;
+      content?: string;
+      category?: MemoryRecord["category"];
+      importance?: number;
+      confirmationStatus?: MemoryRecord["confirmationStatus"];
+    }
+  ) => Promise<void>;
+  onSearchMemories: (query: string, category?: string) => Promise<void>;
+  onResolveProposal: (proposalId: string, action: "approve" | "reject") => Promise<void>;
+  onReindexMemories: () => Promise<void>;
+  onToggleMemoryConsent: (granted: boolean) => Promise<void>;
   onDeleteMemory: (id: string) => void;
   voiceNotice: string | null;
   aiConfigured: boolean | null;
@@ -95,10 +126,27 @@ interface JabzenWorkspaceProps {
 const PHASE_4_PANELS: { id: WorkspacePanelId; label: string; tag?: string }[] = [
   { id: "conversation", label: "Conversation" },
   { id: "projects", label: "Portfolio (IGPL)", tag: "Preserved Data" },
-  { id: "memory", label: "AI Memory", tag: "RLS / Local" },
+  { id: "memory", label: "AI Memory", tag: "Semantic" },
   { id: "settings", label: "Account & Security" },
   { id: "tasks", label: "Tasks & Approvals", tag: "Phase 8" },
   { id: "reports", label: "Reports", tag: "Phase 8+" },
+];
+
+const MEMORY_CATEGORIES: { value: MemoryRecord["category"]; label: string }[] = [
+  { value: "preference", label: "Preference" },
+  { value: "communication", label: "Communication Style" },
+  { value: "professional", label: "Professional Knowledge" },
+  { value: "project", label: "Project Context" },
+  { value: "goal", label: "Goal / Priority" },
+  { value: "decision", label: "Decision" },
+  { value: "workflow", label: "Workflow / SOP" },
+  { value: "team", label: "Team Responsibility" },
+  { value: "behavioural", label: "Behavioural Pattern" },
+  { value: "personal", label: "Personal" },
+  { value: "confirmed_fact", label: "Confirmed Fact" },
+  { value: "routine", label: "Routine" },
+  { value: "relationship", label: "Relationship" },
+  { value: "feedback", label: "Feedback" },
 ];
 
 export function JabzenWorkspace({
@@ -128,7 +176,18 @@ export function JabzenWorkspace({
   onRequestVoice,
   onReturnToCore,
   memories,
+  memoryProposals,
+  memoryRetrievalMode,
+  embeddingConfig,
+  memoryLearningConsent,
+  memoryNotice,
+  onDismissMemoryNotice,
   onAddMemory,
+  onEditMemory,
+  onSearchMemories,
+  onResolveProposal,
+  onReindexMemories,
+  onToggleMemoryConsent,
   onDeleteMemory,
   voiceNotice,
   aiConfigured,
@@ -148,7 +207,17 @@ export function JabzenWorkspace({
   const [moduleTrayOpen, setModuleTrayOpen] = useState(false);
   const [memTitle, setMemTitle] = useState("");
   const [memContent, setMemContent] = useState("");
-  const [memCat, setMemCat] = useState<MemoryRecord["category"]>("personal");
+  const [memCat, setMemCat] = useState<MemoryRecord["category"]>("preference");
+  const [memImportance, setMemImportance] = useState<number>(3);
+  const [memVisibility, setMemVisibility] = useState<MemoryRecord["visibility"]>("private");
+  const [memRetention, setMemRetention] = useState<MemoryRecord["retentionPolicy"]>("persistent");
+  const [memSearch, setMemSearch] = useState("");
+  const [memFilterCat, setMemFilterCat] = useState<string>("all");
+  const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
+  const [editMemTitle, setEditMemTitle] = useState("");
+  const [editMemContent, setEditMemContent] = useState("");
+  const [editMemCat, setEditMemCat] = useState<MemoryRecord["category"]>("preference");
+  const [editMemImportance, setEditMemImportance] = useState<number>(3);
 
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
@@ -737,6 +806,48 @@ export function JabzenWorkspace({
               </div>
 
               <div className="space-y-2 pt-2 border-t border-slate-800/60 shrink-0">
+                {memoryNotice && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-400/30 bg-indigo-950/30 px-3 py-1.5 text-xs text-indigo-100">
+                    <span>{memoryNotice}</span>
+                    <button
+                      type="button"
+                      onClick={onDismissMemoryNotice}
+                      aria-label="Dismiss memory notice"
+                      className="text-indigo-300 hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {session.authenticated && memoryProposals.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-400/25 bg-emerald-950/20 px-3 py-2 text-xs text-emerald-100">
+                    <div className="min-w-0 flex-1">
+                      <span className="font-mono text-[10px] uppercase text-emerald-300 mr-2">
+                        Suggested Memory
+                      </span>
+                      <span className="font-medium">{memoryProposals[0].title}:</span>{" "}
+                      <span className="text-slate-300">{memoryProposals[0].content}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void onResolveProposal(memoryProposals[0].id, "approve")}
+                        className="rounded-lg bg-emerald-600/30 border border-emerald-400/40 px-2.5 py-1 text-[11px] text-emerald-100 hover:bg-emerald-600/45"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onResolveProposal(memoryProposals[0].id, "reject")}
+                        className="rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] text-slate-300 hover:text-white"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -864,28 +975,188 @@ export function JabzenWorkspace({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display text-lg font-semibold flex items-center gap-2">
-                    <BrainCircuit className="h-4 w-4 text-indigo-300" /> User-Controlled Memory
+                    <BrainCircuit className="h-4 w-4 text-indigo-300" /> Semantic AI Memory
                   </h2>
                   <p className="text-xs text-slate-400">
                     {session.authenticated
-                      ? `PostgreSQL RLS Active · Scoped to ${activeWorkspace?.name || "Workspace"}`
-                      : "Session-local memory (sign in under Account & Security once Supabase is configured in .env.local)."}
+                      ? `PostgreSQL RLS Active · ${activeWorkspace?.name || "Workspace"} · ${
+                          embeddingConfig?.configured
+                            ? `${embeddingConfig.provider} (${embeddingConfig.model})`
+                            : "Lexical fallback"
+                        }`
+                      : "Session-local memory (sign in under Account & Security to enable pgvector semantic memory)."}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={exportMemories}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-indigo-400/40"
-                >
-                  <Download className="h-3.5 w-3.5" /> Export JSON
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {session.authenticated && (
+                    <button
+                      type="button"
+                      onClick={() => void onToggleMemoryConsent(!memoryLearningConsent)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs ${
+                        memoryLearningConsent
+                          ? "border-emerald-500/35 bg-emerald-950/25 text-emerald-200"
+                          : "border-slate-700 text-slate-400"
+                      }`}
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      <span>Suggestions: {memoryLearningConsent ? "On" : "Paused"}</span>
+                    </button>
+                  )}
+                  {session.authenticated &&
+                    memories.some(
+                      (m) => m.embeddingStatus && m.embeddingStatus !== "indexed"
+                    ) && (
+                      <button
+                        type="button"
+                        onClick={() => void onReindexMemories()}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-400/35 bg-indigo-950/30 px-2.5 py-1.5 text-xs text-indigo-200 hover:border-indigo-400/60"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> Index Pending
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    onClick={exportMemories}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-indigo-400/40"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export JSON
+                  </button>
+                </div>
               </div>
 
+              {memoryNotice && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-400/30 bg-indigo-950/30 px-3 py-2 text-xs text-indigo-100">
+                  <span>{memoryNotice}</span>
+                  <button
+                    type="button"
+                    onClick={onDismissMemoryNotice}
+                    aria-label="Dismiss memory notification"
+                    className="text-indigo-300 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* Consent-gated Suggested Memories Queue */}
+              {session.authenticated && memoryProposals.length > 0 && (
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-mono uppercase text-emerald-300">
+                    <span>Suggested Memories Awaiting Approval ({memoryProposals.length})</span>
+                  </div>
+                  <div className="space-y-2">
+                    {memoryProposals.map((p) => (
+                      <div
+                        key={p.id}
+                        className="rounded-lg border border-slate-800 bg-[#040712]/80 p-2.5 text-xs space-y-1.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-emerald-200">{p.title}</span>
+                            <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[9px] uppercase text-slate-400">
+                              {p.category}
+                            </span>
+                            <span className="font-mono text-[10px] text-slate-500">
+                              ai_inferred · conf {Number(p.confidence).toFixed(2)}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void onResolveProposal(p.id, "approve")}
+                              className="rounded bg-emerald-600/30 border border-emerald-400/40 px-2 py-0.5 text-[11px] text-emerald-100 hover:bg-emerald-600/45"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void onResolveProposal(p.id, "reject")}
+                              className="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:text-white"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        </div>
+                        <p className="text-slate-300">{p.content}</p>
+                        {p.rationale && <p className="text-[11px] text-slate-500">{p.rationale}</p>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Semantic Search + Category Filter */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void onSearchMemories(memSearch, memFilterCat);
+                }}
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/40 p-2.5"
+              >
+                <div className="relative flex-1 min-w-[180px]">
+                  <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
+                  <input
+                    value={memSearch}
+                    onChange={(e) => setMemSearch(e.target.value)}
+                    placeholder="Semantic or keyword search..."
+                    aria-label="Search memories"
+                    className="w-full rounded-lg border border-slate-800 bg-[#040712] pl-8 pr-2.5 py-1.5 text-xs text-slate-100"
+                  />
+                </div>
+                <select
+                  value={memFilterCat}
+                  onChange={(e) => {
+                    const nextCat = e.target.value;
+                    setMemFilterCat(nextCat);
+                    void onSearchMemories(memSearch, nextCat);
+                  }}
+                  aria-label="Filter memories by category"
+                  className="rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-xs text-slate-200"
+                >
+                  <option value="all">All categories</option>
+                  {MEMORY_CATEGORIES.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
+                >
+                  Search
+                </button>
+                {(memSearch || memFilterCat !== "all") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMemSearch("");
+                      setMemFilterCat("all");
+                      void onSearchMemories("", "all");
+                    }}
+                    className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-400 hover:text-white"
+                  >
+                    Reset
+                  </button>
+                )}
+              </form>
+
+              {memoryRetrievalMode && (
+                <div className="font-mono text-[10px] text-indigo-300">
+                  Active search mode: {memoryRetrievalMode}
+                </div>
+              )}
+
+              {/* Create Verified Memory Form */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!memTitle.trim() || !memContent.trim()) return;
-                  onAddMemory(memTitle, memContent, memCat);
+                  onAddMemory(memTitle, memContent, memCat, {
+                    importance: memImportance,
+                    visibility: memVisibility,
+                    retentionPolicy: memRetention,
+                  });
                   setMemTitle("");
                   setMemContent("");
                 }}
@@ -907,11 +1178,43 @@ export function JabzenWorkspace({
                     onChange={(e) => setMemCat(e.target.value as MemoryRecord["category"])}
                     className="rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-xs text-slate-200"
                   >
-                    <option value="personal">personal</option>
-                    <option value="professional">professional</option>
-                    <option value="project">project</option>
-                    <option value="preference">preference</option>
-                    <option value="decision">decision</option>
+                    {MEMORY_CATEGORIES.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={memImportance}
+                    onChange={(e) => setMemImportance(Number(e.target.value))}
+                    aria-label="Importance priority"
+                    className="rounded-lg border border-slate-800 bg-[#040712] px-2 py-1.5 text-xs text-slate-200"
+                  >
+                    <option value={5}>P5 Critical</option>
+                    <option value={4}>P4 High</option>
+                    <option value={3}>P3 Normal</option>
+                    <option value={2}>P2 Low</option>
+                    <option value={1}>P1 Note</option>
+                  </select>
+                  <select
+                    value={memVisibility || "private"}
+                    onChange={(e) => setMemVisibility(e.target.value as MemoryRecord["visibility"])}
+                    aria-label="Visibility scope"
+                    className="rounded-lg border border-slate-800 bg-[#040712] px-2 py-1.5 text-xs text-slate-200"
+                  >
+                    <option value="private">Private</option>
+                    <option value="workspace_team">Team Shared</option>
+                  </select>
+                  <select
+                    value={memRetention}
+                    onChange={(e) => setMemRetention(e.target.value as MemoryRecord["retentionPolicy"])}
+                    aria-label="Retention policy"
+                    className="rounded-lg border border-slate-800 bg-[#040712] px-2 py-1.5 text-xs text-slate-200"
+                  >
+                    <option value="persistent">Persistent</option>
+                    <option value="temporary_90d">90 Days</option>
+                    <option value="temporary_30d">30 Days</option>
+                    <option value="session">Session</option>
                   </select>
                 </div>
                 <div className="flex gap-2">
@@ -920,7 +1223,7 @@ export function JabzenWorkspace({
                     id="mem-content"
                     value={memContent}
                     onChange={(e) => setMemContent(e.target.value)}
-                    placeholder="Confirmed fact or preference..."
+                    placeholder="Confirmed preference, rule, workflow, decision, or fact..."
                     className="flex-1 rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-xs text-slate-100"
                   />
                   <button
@@ -932,10 +1235,14 @@ export function JabzenWorkspace({
                 </div>
               </form>
 
+              <p className="text-[11px] text-slate-500">
+                Deleting a memory removes it and its embedding from retrieval, while keeping original conversation messages intact.
+              </p>
+
               <div className="space-y-2">
                 {memories.length === 0 ? (
                   <p className="text-xs text-slate-500 py-3">
-                    No saved memories in this workspace yet. Add one above to test PostgreSQL RLS persistence.
+                    No matching memories in this workspace yet. Add one above or say &quot;Remember that...&quot; in chat.
                   </p>
                 ) : (
                   memories.map((m) => (
@@ -943,26 +1250,135 @@ export function JabzenWorkspace({
                       key={m.id}
                       className="rounded-xl border border-slate-800 bg-slate-900/55 p-3 text-xs space-y-1.5"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-indigo-200">{m.title}</span>
-                          <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[9px] uppercase text-slate-400">
-                            {m.category}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteMemory(m.id)}
-                          aria-label={`Delete ${m.title}`}
-                          className="text-slate-500 hover:text-rose-400"
+                      {editingMemoryId === m.id ? (
+                        <form
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            await onEditMemory(m.id, {
+                              title: editMemTitle,
+                              content: editMemContent,
+                              category: editMemCat,
+                              importance: editMemImportance,
+                              confirmationStatus: "confirmed",
+                            });
+                            setEditingMemoryId(null);
+                          }}
+                          className="space-y-2"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <p className="text-slate-300">{m.content}</p>
-                      <div className="font-mono text-[10px] text-slate-500">
-                        {m.ownership} · Source: {m.source} · {m.confirmationStatus} · {m.retentionPolicy}
-                      </div>
+                          <div className="flex flex-wrap gap-2">
+                            <input
+                              value={editMemTitle}
+                              onChange={(e) => setEditMemTitle(e.target.value)}
+                              className="flex-1 min-w-[140px] rounded border border-slate-700 bg-[#040712] px-2 py-1 text-xs text-slate-100"
+                            />
+                            <select
+                              value={editMemCat}
+                              onChange={(e) =>
+                                setEditMemCat(e.target.value as MemoryRecord["category"])
+                              }
+                              className="rounded border border-slate-700 bg-[#040712] px-2 py-1 text-xs text-slate-200"
+                            >
+                              {MEMORY_CATEGORIES.map((c) => (
+                                <option key={c.value} value={c.value}>
+                                  {c.label}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              value={editMemImportance}
+                              onChange={(e) => setEditMemImportance(Number(e.target.value))}
+                              className="rounded border border-slate-700 bg-[#040712] px-2 py-1 text-xs text-slate-200"
+                            >
+                              <option value={5}>P5</option>
+                              <option value={4}>P4</option>
+                              <option value={3}>P3</option>
+                              <option value={2}>P2</option>
+                              <option value={1}>P1</option>
+                            </select>
+                          </div>
+                          <input
+                            value={editMemContent}
+                            onChange={(e) => setEditMemContent(e.target.value)}
+                            className="w-full rounded border border-slate-700 bg-[#040712] px-2 py-1 text-xs text-slate-100"
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              type="submit"
+                              className="rounded bg-indigo-600/40 px-2.5 py-1 text-xs text-white"
+                            >
+                              Save Changes
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingMemoryId(null)}
+                              className="rounded border border-slate-700 px-2.5 py-1 text-xs text-slate-300"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-indigo-200">{m.title}</span>
+                              <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[9px] uppercase text-slate-400">
+                                {m.category}
+                              </span>
+                              {m.embeddingStatus && (
+                                <span
+                                  className={`rounded px-1.5 py-0.5 font-mono text-[9px] uppercase ${
+                                    m.embeddingStatus === "indexed"
+                                      ? "bg-emerald-950/60 text-emerald-300 border border-emerald-500/30"
+                                      : m.embeddingStatus === "failed"
+                                        ? "bg-rose-950/60 text-rose-300 border border-rose-500/30"
+                                        : "bg-slate-800 text-slate-400"
+                                  }`}
+                                >
+                                  {m.embeddingStatus}
+                                </span>
+                              )}
+                              {typeof m.semanticSimilarity === "number" && m.semanticSimilarity > 0 && (
+                                <span className="font-mono text-[10px] text-sky-300">
+                                  {(m.semanticSimilarity * 100).toFixed(0)}% match
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingMemoryId(m.id);
+                                  setEditMemTitle(m.title);
+                                  setEditMemContent(m.content);
+                                  setEditMemCat(m.category);
+                                  setEditMemImportance(m.importance ?? 3);
+                                }}
+                                aria-label={`Edit ${m.title}`}
+                                className="text-slate-500 hover:text-indigo-300"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteMemory(m.id)}
+                                aria-label={`Delete ${m.title}`}
+                                className="text-slate-500 hover:text-rose-400"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                          <p className="text-slate-300">{m.content}</p>
+                          <div className="font-mono text-[10px] text-slate-500">
+                            {m.ownership} · P{m.importance ?? 3} · Source: {m.source} ·{" "}
+                            {m.confirmationStatus} · {m.visibility || "private"} ·{" "}
+                            {m.retentionPolicy}
+                            {m.retrievalCount ? ` · Retrieved ${m.retrievalCount}x` : ""}
+                            {m.embeddingError ? ` · Embed note: ${m.embeddingError}` : ""}
+                          </div>
+                        </>
+                      )}
                     </div>
                   ))
                 )}

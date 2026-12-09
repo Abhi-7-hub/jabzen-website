@@ -38,3 +38,13 @@
 - **Post-`0006` Supabase Advisor Status:** `0` DB schema/RLS/function `ERROR` or `WARN` findings; `1` Auth warning (`auth_leaked_password_protection` — HaveIBeenPwned password check currently disabled in Supabase Auth settings); `9` Performance `unused_index` `INFO` notices (including the two new Phase 5 conversation indexes because persistent tables start empty).
 - **Untrusted Context & XSS Defense:** `src/lib/ai/context-builder.ts` isolates `personal` and `professional` workspaces strictly by `(workspace_id, user_id)` and wraps retrieved memory content inside `<retrieved_workspace_memories trust="untrusted_data">` boundaries with explicit prompt-injection guardrails. `src/components/workspace/MarkdownMessage.tsx` renders Markdown purely via React nodes (never `dangerouslySetInnerHTML`) with an `http:`/`https:`/`mailto:` URL protocol allowlist.
 - **Verified Live Checks:** `npm run test:security`, `npm run test:phase5`, `npm run verify:rls`, and `npm run verify:phase5` (cookie-authenticated multi-tenant CRUD, workspace boundary memory isolation, multi-turn recall, mid-stream abort `'interrupted'` recovery, duplicate-free retry, and RLS leakage checks).
+
+---
+
+## 5. Phase 6 Semantic Memory & Credential Hardening (`0007` Draft)
+
+- **RLS & `SECURITY INVOKER` Retrieval:** `public.memory_proposals` enforces RLS (`user_id = (select auth.uid()) AND private.is_workspace_member(workspace_id)`) with least-privilege `authenticated` grants. `public.search_memories_hybrid` and `public.mark_memories_retrieved` execute strictly as `SECURITY INVOKER` (`SET search_path = ''`, revoked from `PUBLIC, anon`) so Supabase tenant and `private` visibility policies always hold without service-role bypass.
+- **Incompatible Vector Guard:** `search_memories_hybrid` only computes cosine distance when `m.embedding_model` matches the query embedding model, and `OllamaEmbeddingAdapter` / `formatVectorLiteral` reject non-`768` vectors.
+- **Sensitive Credential Blocker (`src/lib/ai/embeddings/credential-guard.ts`):** Blocks API tokens (`AIza`, `sk-`, `sb_secret_`, `ghp_`), JWTs, private key blocks, and inline password/OTP/PIN assignments before DB persistence or cloud embedding calls.
+- **Hard Deletion Guarantee:** Deleting a `memory_records` row deletes the record and its `embedding` vector in the same row, immediately removing it from `HNSW` and full-text retrieval while leaving original `conversation_messages` untouched.
+- **Pre-Existing Unresolved Advisories:** `auth_leaked_password_protection` (Supabase Auth WARN) and 2 build-time `next@15.5.29`/`postcss` npm advisories remain documented and unchanged (never falsely marked resolved).

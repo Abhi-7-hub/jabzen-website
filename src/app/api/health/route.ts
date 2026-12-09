@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getEmbeddingConfigStatus } from "@/lib/ai/embeddings";
 import { getActiveAiAvailability } from "@/lib/ai/orchestrator";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { getSystemConfigStatus } from "@/lib/env";
@@ -26,7 +27,7 @@ export async function GET() {
 
   return NextResponse.json({
     product: "JABZEN AI",
-    phase: "Phase 4 Foundation",
+    phase: "Phase 6 Semantic Memory",
     status: "ok",
     connections: {
       supabase: config.supabaseConfigured ? "configured" : "not_configured",
@@ -39,6 +40,7 @@ export async function GET() {
       aiAvailabilityDetail: aiAvailability.detail ?? null,
       aiProviders: config.providers,
       providerMode: config.selectedProviderMode,
+      embedding: getEmbeddingConfigStatus(),
     },
   });
 }
