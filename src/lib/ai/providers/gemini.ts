@@ -12,7 +12,7 @@ export const geminiProvider: AiProviderAdapter = {
   async complete(req: AiCompletionRequest, timeoutMs: number): Promise<AiOrchestrationResult> {
     const env = getServerEnv();
     const apiKey = env.GEMINI_API_KEY || "";
-    const model = env.GEMINI_MODEL || "gemini-2.5-flash";
+    const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
     if (!apiKey) {
       return {

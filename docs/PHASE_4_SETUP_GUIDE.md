@@ -44,8 +44,7 @@ npm run verify:rls
 ```
 `npm run verify:rls` provisions two temporary synthetic users, verifies cross-tenant RLS blocks (`workspaces`, `memory_records`, `projects`, `audit_logs`), tests private vs shared visibility, and removes the temporary users automatically.
 
-## Step 5: AI Provider Status (Gemini Quota Pending)
-While Google Cloud project quota for Gemini is pending:
-- Leave `GEMINI_API_KEY` empty and set `AI_PROVIDER="none"` (or `"auto"` with no keys set).
-- `/api/ai/chat` fails closed cleanly with `HTTP 503` without simulated responses.
+## Step 5: AI Provider Status (Gemini Free Tier Verified)
+- Tested active free-tier model: `gemini-3.5-flash-lite` (`AI_PROVIDER="gemini"`, `GEMINI_MODEL="gemini-3.5-flash-lite"`), after Google deprecated `gemini-2.5-flash` for new keys (`HTTP 404`).
+- If `GEMINI_API_KEY` is blank or quota-limited, `/api/ai/chat` fails closed cleanly without simulated replies.
 - All Supabase Auth, Workspaces, Memory, Preferences, Consent, and Audit Log features work completely independently at ₹0 cost.

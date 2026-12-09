@@ -6,7 +6,7 @@
   - Hardware & dependency audit (`Apple M1 8 GB`, ESLint 9 security cleanup).
   - Supabase Free Tier SQL migrations applied and verified (`0001`–`0005`: `extensions.vector`, multi-tenant workspaces, RBAC, 13 memory scopes, consent, append-only audit logs, 34 FK indexes, `private.*` RLS helpers, least-privilege `authenticated` grants, `INSERT ... RETURNING` fix, `0` Advisor security/performance warnings, and passing positive/negative SQL authorization tests).
   - `@supabase/ssr` middleware, `/api/auth/session`, `/api/auth/signout`, `/auth/callback` (open-redirect hardened), authenticated `/api/workspaces`, `/api/memories`, `/api/preferences`, `/api/consents`, `/api/audit`, and Workspace Account/Memory/Audit UI.
-  - Provider-independent AI abstraction (`ollama`, `gemini`, `openai`-compatible) with timeouts, rate limiting, and fail-closed `503` (Gemini quota pending).
+  - Provider-independent AI abstraction (`ollama`, `gemini`, `openai`-compatible) with timeouts, rate limiting, fail-closed `503`, and live verified free-tier Gemini connectivity (`gemini-3.5-flash-lite`).
   - Personal Digital Twin modular integration registry (`src/lib/integrations/registry.ts`).
   - Automated security test suite (`tests/security-phase4.mjs`) and live multi-tenant RLS harness (`scripts/verify-supabase-rls.mjs`).
 - **Phase 5 (Next):** Configure `.env.local` with Supabase Free Tier + Gemini Free Tier (or local Ollama), run SQL migration, add minimal sign-in inside the workspace modal, and activate real streaming conversation persistence.
