@@ -161,6 +161,7 @@ export function formatUntrustedMemoriesBlock(input: {
 export interface AssembledContext {
   workspaceName: string;
   workspaceScope: WorkspaceType;
+  userDisplayName: string | null;
   preferences: DbUserPreferences;
   memoriesBlock: string | null;
   memoriesUsedCount: number;
@@ -217,11 +218,16 @@ export async function assembleAuthorizedContext(input: {
 }): Promise<AssembledContext> {
   const { supabase, userId, workspaceId, conversationId, excludeMessageIds = [], currentQuery } = input;
 
-  const [wsRes, preferences, historyRes, searchRes] = await Promise.all([
+  const [wsRes, profileRes, preferences, historyRes, searchRes] = await Promise.all([
     supabase
       .from("workspaces")
       .select("id, name, type")
       .eq("id", workspaceId)
+      .maybeSingle(),
+    supabase
+      .from("profiles")
+      .select("display_name")
+      .eq("id", userId)
       .maybeSingle(),
     loadUserPreferencesSafe(supabase, userId),
     supabase
@@ -245,6 +251,7 @@ export async function assembleAuthorizedContext(input: {
 
   const workspaceName = wsRes.data?.name || "Workspace";
   const workspaceScope = (wsRes.data?.type as WorkspaceType) || "personal";
+  const userDisplayName = (profileRes.data?.display_name as string | null) ?? null;
 
   const excluded = new Set(excludeMessageIds);
   const rawHistory: AiMessageInput[] = (historyRes.data || [])
@@ -267,6 +274,7 @@ export async function assembleAuthorizedContext(input: {
   return {
     workspaceName,
     workspaceScope,
+    userDisplayName,
     preferences,
     memoriesBlock: formattedMemories.block,
     memoriesUsedCount: formattedMemories.usedCount,

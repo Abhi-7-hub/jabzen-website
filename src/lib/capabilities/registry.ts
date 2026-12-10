@@ -130,7 +130,8 @@ const EXTERNAL_ACTION_MATCHERS: Array<{ id: string; label: string; regex: RegExp
   {
     id: "integration_gmail",
     label: "Gmail / email sending or inbox access",
-    regex: /\b(?:send|draft|check|read)\s+(?:an?\s+|my\s+)?e?-?mails?\b|\bgmail\b/i,
+    regex:
+      /\b(?:send|deliver|check|read|open|reply\s+in|forward)\s+(?:an?\s+|my\s+|the\s+)?(?:e?-?mails?|inbox|gmail)\b|\b(?:save|create)\s+(?:a\s+)?draft\s+(?:in|inside|to)\s+gmail\b|\bgmail\b/i,
   },
   {
     id: "integration_instagram",

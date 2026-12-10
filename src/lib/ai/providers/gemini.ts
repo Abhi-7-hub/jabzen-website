@@ -32,7 +32,9 @@ interface GeminiResponsePayload {
 }
 
 const DEFAULT_PRIMARY_MODEL = "gemini-3.5-flash-lite";
-const FREE_TIER_FALLBACK_MODELS = ["gemini-3.1-flash-lite", "gemini-flash-lite-latest"];
+const FREE_TIER_FALLBACK_MODELS = ["gemini-flash-lite-latest", "gemini-3.1-flash-lite"];
+const DEFAULT_MAX_OUTPUT_TOKENS = 4096;
+const DEFAULT_THINKING_BUDGET = 512;
 const TRANSIENT_HTTP_STATUSES = new Set([500, 502, 503, 504]);
 const BLOCKED_FINISH_REASONS = new Set([
   "SAFETY",
@@ -41,6 +43,20 @@ const BLOCKED_FINISH_REASONS = new Set([
   "BLOCKLIST",
   "SPII",
 ]);
+
+function buildGeminiGenerationConfig(
+  temperature: number,
+  maxOutputTokens: number,
+  includeThinkingBudget: boolean
+): Record<string, unknown> {
+  return {
+    temperature,
+    maxOutputTokens,
+    ...(includeThinkingBudget
+      ? { thinkingConfig: { thinkingBudget: DEFAULT_THINKING_BUDGET } }
+      : {}),
+  };
+}
 
 function extractSanitizedErrorDetail(payload: GeminiResponsePayload | null): string {
   const status = payload?.error?.status || "";
@@ -59,6 +75,7 @@ async function callSingleGeminiModel(input: {
   maxOutputTokens: number;
   timeoutMs: number;
   attemptLabel: string;
+  includeThinkingBudget?: boolean;
 }): Promise<{ retryable: boolean; result: AiOrchestrationResult }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), input.timeoutMs);
@@ -79,10 +96,11 @@ async function callSingleGeminiModel(input: {
           ? { systemInstruction: { parts: [{ text: input.systemInstruction }] } }
           : {}),
         contents: input.contents,
-        generationConfig: {
-          temperature: input.temperature,
-          maxOutputTokens: input.maxOutputTokens,
-        },
+        generationConfig: buildGeminiGenerationConfig(
+          input.temperature,
+          input.maxOutputTokens,
+          input.includeThinkingBudget ?? true
+        ),
       }),
     });
 
@@ -317,26 +335,42 @@ export const geminiProvider: AiProviderAdapter = {
     return withTransientRetry<AiOrchestrationResult>(
       async (attempt, remainingMs) => {
         const model = candidatesQueue[Math.min(attempt, candidatesQueue.length - 1)];
-        const perAttemptCap = attempt === 0 ? 7500 : 6000;
-        const attemptTimeout = Math.max(2500, Math.min(remainingMs, perAttemptCap));
+        const perAttemptCap = attempt === 0 ? 14000 : 10000;
+        const attemptTimeout = Math.max(3000, Math.min(remainingMs, perAttemptCap));
 
-        const outcome = await callSingleGeminiModel({
+        let outcome = await callSingleGeminiModel({
           apiKey,
           model,
           systemInstruction,
           contents,
           temperature: req.temperature ?? 0.5,
-          maxOutputTokens: req.maxTokens ?? 1200,
+          maxOutputTokens: req.maxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
           timeoutMs: attemptTimeout,
           attemptLabel: `${attempt + 1}/${candidatesQueue.length}`,
+          includeThinkingBudget: true,
         });
+
+        // Gracefully retry without thinkingConfig if a fallback model rejects it with HTTP 400
+        if (!outcome.result.ok && outcome.result.status === 502 && outcome.result.message.includes("HTTP 400")) {
+          outcome = await callSingleGeminiModel({
+            apiKey,
+            model,
+            systemInstruction,
+            contents,
+            temperature: req.temperature ?? 0.5,
+            maxOutputTokens: req.maxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+            timeoutMs: attemptTimeout,
+            attemptLabel: `${attempt + 1}/${candidatesQueue.length}-nothink`,
+            includeThinkingBudget: false,
+          });
+        }
 
         return {
           retryable: outcome.retryable,
           value: outcome.result,
         };
       },
-      { maxRetries: candidatesQueue.length - 1, baseDelayMs: 350, totalBudgetMs: timeoutMs }
+      { maxRetries: candidatesQueue.length - 1, baseDelayMs: 350, totalBudgetMs: Math.max(timeoutMs, 30000) }
     );
   },
 
@@ -396,7 +430,7 @@ export const geminiProvider: AiProviderAdapter = {
 
       const model = candidatesQueue[attempt];
       const attemptController = new AbortController();
-      const timeoutHandle = setTimeout(() => attemptController.abort(), Math.min(timeoutMs, 25000));
+      const timeoutHandle = setTimeout(() => attemptController.abort(), Math.min(timeoutMs, 45000));
       const onExternalAbort = () => attemptController.abort();
       signal?.addEventListener("abort", onExternalAbort, { once: true });
 
@@ -405,24 +439,31 @@ export const geminiProvider: AiProviderAdapter = {
       )}:streamGenerateContent?alt=sse`;
 
       try {
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey,
-          },
-          signal: attemptController.signal,
-          body: JSON.stringify({
-            ...(systemInstruction
-              ? { systemInstruction: { parts: [{ text: systemInstruction }] } }
-              : {}),
-            contents,
-            generationConfig: {
-              temperature: req.temperature ?? 0.5,
-              maxOutputTokens: req.maxTokens ?? 1200,
+        const sendStreamRequest = (includeThinkingBudget: boolean) =>
+          fetch(endpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey,
             },
-          }),
-        });
+            signal: attemptController.signal,
+            body: JSON.stringify({
+              ...(systemInstruction
+                ? { systemInstruction: { parts: [{ text: systemInstruction }] } }
+                : {}),
+              contents,
+              generationConfig: buildGeminiGenerationConfig(
+                req.temperature ?? 0.5,
+                req.maxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+                includeThinkingBudget
+              ),
+            }),
+          });
+
+        let response = await sendStreamRequest(true);
+        if (response.status === 400) {
+          response = await sendStreamRequest(false);
+        }
 
         if (response.status === 429) {
           console.warn(`[JABZEN Gemini Stream] rate_limited model=${model}`);
@@ -475,6 +516,49 @@ export const geminiProvider: AiProviderAdapter = {
         const decoder = new TextDecoder();
         let sseBuffer = "";
 
+        const processGeminiSseLine = (rawLine: string): AiOrchestrationResult | null => {
+          const line = rawLine.trim();
+          if (!line.startsWith("data:")) return null;
+          const jsonText = line.slice(5).trim();
+          if (!jsonText || jsonText === "[DONE]") return null;
+
+          try {
+            const chunk = JSON.parse(jsonText) as GeminiResponsePayload;
+            const cand = chunk.candidates?.[0];
+            if (cand?.finishReason) {
+              lastFinishReason = cand.finishReason;
+            }
+            if (chunk.usageMetadata) {
+              lastUsage = {
+                inputTokens: chunk.usageMetadata.promptTokenCount,
+                outputTokens: chunk.usageMetadata.candidatesTokenCount,
+                totalTokens: chunk.usageMetadata.totalTokenCount,
+              };
+            }
+            if (lastFinishReason && BLOCKED_FINISH_REASONS.has(lastFinishReason) && !emittedAnyDelta) {
+              return {
+                ok: false,
+                status: 422,
+                code: "content_blocked",
+                message: `Response withheld by provider safety policy (${lastFinishReason}).`,
+              };
+            }
+            const chunkText = (cand?.content?.parts || [])
+              .filter((p) => !p.thought && typeof p.text === "string")
+              .map((p) => p.text || "")
+              .join("");
+
+            if (chunkText) {
+              emittedAnyDelta = true;
+              accumulated += chunkText;
+              callbacks.onDelta(chunkText);
+            }
+          } catch {
+            // Ignore malformed partial SSE frames safely
+          }
+          return null;
+        };
+
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -484,45 +568,17 @@ export const geminiProvider: AiProviderAdapter = {
           sseBuffer = lines.pop() ?? "";
 
           for (const rawLine of lines) {
-            const line = rawLine.trim();
-            if (!line.startsWith("data:")) continue;
-            const jsonText = line.slice(5).trim();
-            if (!jsonText || jsonText === "[DONE]") continue;
+            const earlyBlocked = processGeminiSseLine(rawLine);
+            if (earlyBlocked) return earlyBlocked;
+          }
+        }
 
-            try {
-              const chunk = JSON.parse(jsonText) as GeminiResponsePayload;
-              const cand = chunk.candidates?.[0];
-              if (cand?.finishReason) {
-                lastFinishReason = cand.finishReason;
-              }
-              if (chunk.usageMetadata) {
-                lastUsage = {
-                  inputTokens: chunk.usageMetadata.promptTokenCount,
-                  outputTokens: chunk.usageMetadata.candidatesTokenCount,
-                  totalTokens: chunk.usageMetadata.totalTokenCount,
-                };
-              }
-              if (lastFinishReason && BLOCKED_FINISH_REASONS.has(lastFinishReason) && !emittedAnyDelta) {
-                return {
-                  ok: false,
-                  status: 422,
-                  code: "content_blocked",
-                  message: `Response withheld by provider safety policy (${lastFinishReason}).`,
-                };
-              }
-              const chunkText = (cand?.content?.parts || [])
-                .filter((p) => !p.thought && typeof p.text === "string")
-                .map((p) => p.text || "")
-                .join("");
-
-              if (chunkText) {
-                emittedAnyDelta = true;
-                accumulated += chunkText;
-                callbacks.onDelta(chunkText);
-              }
-            } catch {
-              // Ignore malformed partial SSE frames safely
-            }
+        // Flush any remaining trailing bytes/line after EOF so final sentence is never dropped
+        sseBuffer += decoder.decode();
+        if (sseBuffer.trim()) {
+          for (const rawLine of sseBuffer.split(/\r?\n/)) {
+            const earlyBlocked = processGeminiSseLine(rawLine);
+            if (earlyBlocked) return earlyBlocked;
           }
         }
 

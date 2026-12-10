@@ -105,7 +105,7 @@ Non-secret configuration variables (already templated in `.env.example`):
 
 ---
 
-## 5. Rules for Autonomous Coding Agents (Codex Cloud / Antigravity)
+## 5. Rules for Autonomous Coding Agents (Primary: Antigravity; Codex Integration Postponed)
 
 1. **No Unapproved Side Effects:** Never push to `main`, never delete or overwrite existing Hostinger websites, never modify DNS/MX records, never deploy to cloud production without user approval, never apply new remote SQL migrations without explicit user sign-off, and never enable paid services/billing.
 2. **Respect Existing Code & Checklists:** Reuse helpers in `src/lib/auth/guards.ts`, `src/lib/ai/rate-limit.ts`, `src/lib/ai/embeddings/credential-guard.ts`, `src/lib/validation/phase4.ts` (`WorkspaceScopeSchema`), and `src/lib/dna/constitution.ts`. Track active status, blockers, and performance baselines in [docs/DEVELOPMENT_CONTROL_SYSTEM.md](docs/DEVELOPMENT_CONTROL_SYSTEM.md).

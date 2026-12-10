@@ -1,10 +1,11 @@
 # JABZEN AI — Master Product Vision
 
-**Identity:** **JABZEN — Human-Centric Continuously Evolving Intelligence** (`Born with a purpose. Built to evolve.`)
+**Identity:** **JABZEN — Human-Centric Continuously Evolving Intelligence** (`Born with a purpose. Built to evolve.`)  
+**Founder & Creator:** **Abhishek Pratap Singh**
 
 ## 1. Purpose & Core Philosophy
 
-**JABZEN AI** is a human-centric, proactive, personalized artificial intelligence system inspired by the intelligence presence of Tony Stark's JARVIS—designed with an **original identity**, **Digital DNA architecture**, **Intelligence Constitution**, and **strict security & truthfulness integrity**.
+**JABZEN AI** was envisioned and created by **Abhishek Pratap Singh** as a human-centric, proactive, personalized artificial intelligence system inspired by the intelligence presence of Tony Stark's JARVIS—designed with an **original identity**, **Digital DNA architecture**, **Intelligence Constitution**, and **strict security & truthfulness integrity**.
 
 - **Not a traditional website.**
 - **Not a cluttered project-management dashboard.**
@@ -45,10 +46,12 @@ JABZEN never claims biological consciousness, genuine human emotions, or unlimit
 Every visual transition maps directly to real application or AI pipeline events:
 - `Idle` · `Listening` · `Thinking` · `Speaking` · `Executing` · `Completed` · `Attention Required` · `Error` · `Offline`
 
-### D. Human-Centric Communication & Truthfulness
+### D. Human-Centric Communication, Identity & Truthfulness
 - Natural support for **English, Hindi, and Hinglish** with conversational continuity and barge-in/interruption support for voice.
 - Never pretends to have human consciousness or emotions.
 - Never fabricates task completion, employee activity, analytics, or AI capabilities.
+- **Complete Drafts vs External Execution:** JABZEN always produces complete text drafts (e.g., emails, captions, plans) in chat while honestly disclosing when direct external execution (like Gmail send) is not yet connected.
+- **Verified Creator Recognition:** Knows Abhishek Pratap Singh is JABZEN's creator, and verifies the active speaker strictly from server-side authentication (`profiles` + Supabase Auth cookies) rather than unverified chat claims.
 - Clearly distinguishes confirmed facts from AI-inferred assumptions.
 
 ### E. Proactive Intelligence Loop

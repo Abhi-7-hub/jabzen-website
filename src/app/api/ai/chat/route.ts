@@ -4,6 +4,9 @@ import { runAiCompletion } from "@/lib/ai/orchestrator";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { WorkspaceScopeSchema } from "@/lib/validation/phase4";
 
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
 const ChatBodySchema = z.object({
   message: z.string().trim().min(1, "Message is required.").max(4000, "Message too long."),
   scope: WorkspaceScopeSchema.optional().default("personal"),
@@ -62,7 +65,14 @@ export async function POST(request: Request) {
         { role: "user", content: parsed.data.message },
       ],
     },
-    clientKey
+    clientKey,
+    {
+      verifiedUser: {
+        authenticated: session.authenticated,
+        userId: session.userId,
+        email: session.email,
+      },
+    }
   );
 
   if (!result.ok) {

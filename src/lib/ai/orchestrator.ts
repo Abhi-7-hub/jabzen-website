@@ -201,7 +201,7 @@ export async function runAiStreaming(
   };
 
   const result = adapter.streamComplete
-    ? await adapter.streamComplete(fullReq, Math.max(env.AI_TIMEOUT_MS, 25000), callbacks, signal)
+    ? await adapter.streamComplete(fullReq, Math.max(env.AI_TIMEOUT_MS, 45000), callbacks, signal)
     : await adapter.complete(fullReq, env.AI_TIMEOUT_MS).then((res) => {
         if (res.ok && res.reply) callbacks.onDelta(res.reply);
         return res;

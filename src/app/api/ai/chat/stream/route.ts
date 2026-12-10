@@ -13,6 +13,9 @@ import {
 } from "@/lib/auth/guards";
 import { deriveConversationTitle, StreamChatSchema } from "@/lib/validation/phase5";
 
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
 function sseFrame(event: string, data: unknown): Uint8Array {
   return new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
@@ -273,6 +276,13 @@ export async function POST(request: Request) {
             memoryActionNote: memoryOutcome.systemFactNote,
             autonomyLevel: ctx.preferences.autonomy_level,
             personality: ctx.preferences,
+            verifiedUser: {
+              authenticated: true,
+              userId: auth.user.id,
+              email: auth.user.email ?? null,
+              displayName: ctx.userDisplayName,
+              workspaceRole: membership.role,
+            },
           }
         );
 

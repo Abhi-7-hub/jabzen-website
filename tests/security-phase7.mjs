@@ -81,3 +81,20 @@ test("Silent cosmic homepage remains strictly minimal and unchanged in Phase 7",
   assert.match(uni, /<GalaxyCanvas dimmed=\{workspaceOpen\} \/>/);
   assert.match(uni, /<LivingCore/);
 });
+
+test("Gemini adapter prevents mid-stream truncation, email drafts are allowed, and creator identity is server-verified", () => {
+  const gemini = fs.readFileSync(path.join(root, "src/lib/ai/providers/gemini.ts"), "utf8");
+  assert.match(gemini, /DEFAULT_MAX_OUTPUT_TOKENS\s*=\s*4096/);
+  assert.match(gemini, /thinkingBudget:\s*DEFAULT_THINKING_BUDGET/);
+  assert.match(gemini, /sseBuffer \+= decoder\.decode\(\)/);
+
+  const registry = fs.readFileSync(path.join(root, "src/lib/capabilities/registry.ts"), "utf8");
+  assert.doesNotMatch(registry, /\(\?:send\|draft\|check\|read\)/);
+
+  const constitution = fs.readFileSync(path.join(root, "src/lib/dna/constitution.ts"), "utf8");
+  assert.match(constitution, /Abhishek Pratap Singh/);
+
+  const cog = fs.readFileSync(path.join(root, "src/lib/ai/cognitive-pipeline.ts"), "utf8");
+  assert.match(cog, /<verified_session_identity trust="server_verified">/);
+  assert.match(cog, /Complete Writing & Email Drafting Rule/);
+});

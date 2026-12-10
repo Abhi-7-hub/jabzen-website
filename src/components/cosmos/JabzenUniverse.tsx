@@ -549,6 +549,141 @@ export function JabzenUniverse() {
         let buffer = "";
         let currentEvent = "message";
 
+        const processSseLine = (rawLine: string) => {
+          const line = rawLine.trimEnd();
+          if (!line) {
+            currentEvent = "message";
+            return;
+          }
+          if (line.startsWith("event:")) {
+            currentEvent = line.slice(6).trim();
+            return;
+          }
+          if (!line.startsWith("data:")) return;
+
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr) return;
+
+          let payload: Record<string, unknown>;
+          try {
+            payload = JSON.parse(jsonStr) as Record<string, unknown>;
+          } catch {
+            return;
+          }
+
+          if (currentEvent === "meta") {
+            const serverConvId = payload.conversationId as string | undefined;
+            const serverUserId = payload.userMessageId as string | undefined;
+            const serverAsstId = payload.assistantMessageId as string | undefined;
+            const memoriesUsedCount = (payload.memoriesUsedCount as number | undefined) ?? 0;
+
+            if (serverConvId) {
+              boundConvId = serverConvId;
+              setActiveConversationId(serverConvId);
+            }
+            if (serverUserId && tempUserId) {
+              setMessages((prev) =>
+                prev.map((m) => (m.id === tempUserId ? { ...m, id: serverUserId } : m))
+              );
+            }
+            if (serverAsstId) {
+              const prevTarget = boundAsstId;
+              boundAsstId = serverAsstId;
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === prevTarget ? { ...m, id: serverAsstId, memoriesUsedCount } : m
+                )
+              );
+            }
+          } else if (currentEvent === "memory_event") {
+            const action = payload.action as string | undefined;
+            const summary = (payload.summary as string | undefined) || null;
+            const prop = payload.proposal as DbMemoryProposal | undefined;
+            if (summary) setMemoryNotice(summary);
+            if (action === "proposed" && prop) {
+              setMemoryProposals((prev) => [prop, ...prev.filter((p) => p.id !== prop.id)]);
+            } else if (
+              (action === "saved" || action === "deleted" || action === "duplicate") &&
+              activeWorkspaceId
+            ) {
+              const activeWs = session.workspaces.find((w) => w.id === activeWorkspaceId);
+              void fetch(`/api/memories?workspaceId=${encodeURIComponent(activeWorkspaceId)}`)
+                .then((r) => (r.ok ? r.json() : null))
+                .then((j: { memories?: DbMemoryRecord[] } | null) => {
+                  if (j?.memories) {
+                    setMemories(
+                      j.memories.map((m) => mapDbMemoryToUi(m, activeWs?.name || "Workspace"))
+                    );
+                  }
+                });
+            }
+          } else if (currentEvent === "delta") {
+            const textChunk = (payload.text as string) || "";
+            if (textChunk) {
+              setCoreState("speaking");
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === boundAsstId
+                    ? { ...m, content: `${m.content}${textChunk}` }
+                    : m
+                )
+              );
+            }
+          } else if (currentEvent === "done") {
+            const provider = payload.provider as string | undefined;
+            const model = payload.model as string | undefined;
+            const status = (payload.status as ChatTurn["status"]) || "completed";
+            const truncated = Boolean(payload.truncated);
+
+            setAiConfigured(true);
+            setAiProviderStatus("available");
+            if (model) setAiModel(model);
+
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === boundAsstId
+                  ? {
+                      ...m,
+                      status,
+                      provider: provider ?? null,
+                      model: model ?? null,
+                      content:
+                        truncated && status === "completed" && !m.content.includes("[Output limit")
+                          ? `${m.content}\n\n[Output limit reached — ask me to continue if needed.]`
+                          : m.content,
+                      timestamp:
+                        provider && model ? `${provider} · ${model}` : provider || "Completed",
+                    }
+                  : m
+              )
+            );
+            setCoreState(status === "interrupted" ? "attention" : "completed");
+          } else if (currentEvent === "error") {
+            const statusNum = Number(payload.status || 502);
+            const errCode = payload.code as string | undefined;
+            const msgText = (payload.message as string) || "Provider error.";
+            const partialSaved = Boolean(payload.partialSaved);
+
+            if (statusNum === 429) setAiProviderStatus("quota_exceeded");
+            else if (errCode === "configuration_required") setAiProviderStatus("not_configured");
+            else if (statusNum >= 500) setAiProviderStatus("degraded");
+
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === boundAsstId
+                  ? {
+                      ...m,
+                      status: partialSaved ? "interrupted" : "error",
+                      content: partialSaved && m.content ? `${m.content}\n\n[${msgText}]` : msgText,
+                      timestamp: partialSaved ? "Interrupted" : "System Notice",
+                    }
+                  : m
+              )
+            );
+            setCoreState("attention");
+          }
+        };
+
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -558,138 +693,15 @@ export function JabzenUniverse() {
           buffer = lines.pop() ?? "";
 
           for (const rawLine of lines) {
-            const line = rawLine.trimEnd();
-            if (!line) {
-              currentEvent = "message";
-              continue;
-            }
-            if (line.startsWith("event:")) {
-              currentEvent = line.slice(6).trim();
-              continue;
-            }
-            if (!line.startsWith("data:")) continue;
+            processSseLine(rawLine);
+          }
+        }
 
-            const jsonStr = line.slice(5).trim();
-            if (!jsonStr) continue;
-
-            let payload: Record<string, unknown>;
-            try {
-              payload = JSON.parse(jsonStr) as Record<string, unknown>;
-            } catch {
-              continue;
-            }
-
-            if (currentEvent === "meta") {
-              const serverConvId = payload.conversationId as string | undefined;
-              const serverUserId = payload.userMessageId as string | undefined;
-              const serverAsstId = payload.assistantMessageId as string | undefined;
-              const memoriesUsedCount = (payload.memoriesUsedCount as number | undefined) ?? 0;
-
-              if (serverConvId) {
-                boundConvId = serverConvId;
-                setActiveConversationId(serverConvId);
-              }
-              if (serverUserId && tempUserId) {
-                setMessages((prev) =>
-                  prev.map((m) => (m.id === tempUserId ? { ...m, id: serverUserId } : m))
-                );
-              }
-              if (serverAsstId) {
-                const prevTarget = boundAsstId;
-                boundAsstId = serverAsstId;
-                setMessages((prev) =>
-                  prev.map((m) =>
-                    m.id === prevTarget ? { ...m, id: serverAsstId, memoriesUsedCount } : m
-                  )
-                );
-              }
-            } else if (currentEvent === "memory_event") {
-              const action = payload.action as string | undefined;
-              const summary = (payload.summary as string | undefined) || null;
-              const prop = payload.proposal as DbMemoryProposal | undefined;
-              if (summary) setMemoryNotice(summary);
-              if (action === "proposed" && prop) {
-                setMemoryProposals((prev) => [prop, ...prev.filter((p) => p.id !== prop.id)]);
-              } else if (
-                (action === "saved" || action === "deleted" || action === "duplicate") &&
-                activeWorkspaceId
-              ) {
-                const activeWs = session.workspaces.find((w) => w.id === activeWorkspaceId);
-                void fetch(`/api/memories?workspaceId=${encodeURIComponent(activeWorkspaceId)}`)
-                  .then((r) => (r.ok ? r.json() : null))
-                  .then((j: { memories?: DbMemoryRecord[] } | null) => {
-                    if (j?.memories) {
-                      setMemories(
-                        j.memories.map((m) => mapDbMemoryToUi(m, activeWs?.name || "Workspace"))
-                      );
-                    }
-                  });
-              }
-            } else if (currentEvent === "delta") {
-              const textChunk = (payload.text as string) || "";
-              if (textChunk) {
-                setCoreState("speaking");
-                setMessages((prev) =>
-                  prev.map((m) =>
-                    m.id === boundAsstId
-                      ? { ...m, content: `${m.content}${textChunk}` }
-                      : m
-                  )
-                );
-              }
-            } else if (currentEvent === "done") {
-              const provider = payload.provider as string | undefined;
-              const model = payload.model as string | undefined;
-              const status = (payload.status as ChatTurn["status"]) || "completed";
-              const truncated = Boolean(payload.truncated);
-
-              setAiConfigured(true);
-              setAiProviderStatus("available");
-              if (model) setAiModel(model);
-
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === boundAsstId
-                    ? {
-                        ...m,
-                        status,
-                        provider: provider ?? null,
-                        model: model ?? null,
-                        content:
-                          truncated && status === "completed" && !m.content.includes("[Output limit")
-                            ? `${m.content}\n\n[Output limit reached — ask me to continue if needed.]`
-                            : m.content,
-                        timestamp:
-                          provider && model ? `${provider} · ${model}` : provider || "Completed",
-                      }
-                    : m
-                )
-              );
-              setCoreState(status === "interrupted" ? "attention" : "completed");
-            } else if (currentEvent === "error") {
-              const statusNum = Number(payload.status || 502);
-              const errCode = payload.code as string | undefined;
-              const msgText = (payload.message as string) || "Provider error.";
-              const partialSaved = Boolean(payload.partialSaved);
-
-              if (statusNum === 429) setAiProviderStatus("quota_exceeded");
-              else if (errCode === "configuration_required") setAiProviderStatus("not_configured");
-              else if (statusNum >= 500) setAiProviderStatus("degraded");
-
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === boundAsstId
-                    ? {
-                        ...m,
-                        status: partialSaved ? "interrupted" : "error",
-                        content: partialSaved && m.content ? `${m.content}\n\n[${msgText}]` : msgText,
-                        timestamp: partialSaved ? "Interrupted" : "System Notice",
-                      }
-                    : m
-                )
-              );
-              setCoreState("attention");
-            }
+        // Flush any final SSE event buffered at EOF
+        buffer += decoder.decode();
+        if (buffer.trim()) {
+          for (const rawLine of buffer.split(/\r?\n/)) {
+            processSseLine(rawLine);
           }
         }
       } catch (err) {
