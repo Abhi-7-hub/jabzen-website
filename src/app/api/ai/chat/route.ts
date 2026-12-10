@@ -70,7 +70,6 @@ export async function POST(request: Request) {
       verifiedUser: {
         authenticated: session.authenticated,
         userId: session.userId,
-        email: session.email,
       },
     }
   );

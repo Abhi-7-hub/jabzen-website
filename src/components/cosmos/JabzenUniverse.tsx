@@ -648,7 +648,7 @@ export function JabzenUniverse() {
                       provider: provider ?? null,
                       model: model ?? null,
                       content:
-                        truncated && status === "completed" && !m.content.includes("[Output limit")
+                        truncated && !m.content.includes("[Output limit")
                           ? `${m.content}\n\n[Output limit reached — ask me to continue if needed.]`
                           : m.content,
                       timestamp:

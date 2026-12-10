@@ -92,6 +92,7 @@ Configure in Codex Cloud Environment **Secrets** (never hardcode values in repo 
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Supabase publishable/anon key
 - `SUPABASE_SERVICE_ROLE_KEY` — Server/admin test-harness secret only (used solely by `scripts/verify-*.mjs`)
 - `GEMINI_API_KEY` — Server-only Google Gemini API key
+- `JABZEN_CREATOR_USER_ID` — Optional server-only immutable owner Supabase `auth.users.id` UUID (used for constant-time `verifiedCreator` attestation without exposing PII)
 
 Non-secret configuration variables (already templated in `.env.example`):
 - `AI_PROVIDER="gemini"` (or `"auto"`)

@@ -96,5 +96,12 @@ test("Gemini adapter prevents mid-stream truncation, email drafts are allowed, a
 
   const cog = fs.readFileSync(path.join(root, "src/lib/ai/cognitive-pipeline.ts"), "utf8");
   assert.match(cog, /<verified_session_identity trust="server_verified">/);
+  assert.match(cog, /JABZEN_CREATOR_USER_ID/);
+  assert.match(cog, /timingSafeEqual/);
+  assert.doesNotMatch(cog, /displayName=/);
+  assert.doesNotMatch(cog, /email=/);
   assert.match(cog, /Complete Writing & Email Drafting Rule/);
+
+  const streamRoute = fs.readFileSync(path.join(root, "src/app/api/ai/chat/stream/route.ts"), "utf8");
+  assert.match(streamRoute, /const finalStatus = wasAborted \|\| isTruncated \? "interrupted" : "completed"/);
 });

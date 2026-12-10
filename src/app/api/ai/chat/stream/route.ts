@@ -279,22 +279,22 @@ export async function POST(request: Request) {
             verifiedUser: {
               authenticated: true,
               userId: auth.user.id,
-              email: auth.user.email ?? null,
-              displayName: ctx.userDisplayName,
               workspaceRole: membership.role,
             },
           }
         );
 
-        const wasInterrupted =
+        const wasAborted =
           request.signal.aborted ||
           abortController.signal.aborted ||
           (result.ok &&
             (result.finishReason === "ABORTED" || result.finishReason === "STREAM_INTERRUPTED"));
 
         if (result.ok) {
+          const isTruncated =
+            Boolean(result.truncated) || result.finishReason === "MAX_TOKENS";
           const finalText = (result.reply || accumulated).trim();
-          const finalStatus = wasInterrupted ? "interrupted" : "completed";
+          const finalStatus = wasAborted || isTruncated ? "interrupted" : "completed";
 
           if (assistantMessageId) {
             await updateConversationMessageSafe(auth.supabase, {
@@ -309,7 +309,7 @@ export async function POST(request: Request) {
               tokenUsage: (result.usage ?? null) as Record<string, unknown> | null,
               metadata: {
                 finishReason: result.finishReason ?? null,
-                truncated: Boolean(result.truncated),
+                truncated: isTruncated,
                 memoriesUsedCount: ctx.memoriesUsedCount,
               },
             });
@@ -318,12 +318,17 @@ export async function POST(request: Request) {
           await recordAuditEvent(auth.supabase, {
             userId: auth.user.id,
             workspaceId,
-            action: wasInterrupted ? "chat.interrupted" : "chat.completed",
+            action: wasAborted
+              ? "chat.interrupted"
+              : isTruncated
+                ? "chat.truncated"
+                : "chat.completed",
             resourceType: "conversation",
             resourceId: conversationId,
             metadata: {
               provider: result.provider,
               model: result.model,
+              truncated: isTruncated,
               memoriesUsedCount: ctx.memoriesUsedCount,
             },
           });
@@ -335,7 +340,7 @@ export async function POST(request: Request) {
               provider: result.provider,
               model: result.model,
               status: finalStatus,
-              truncated: Boolean(result.truncated),
+              truncated: isTruncated,
               usage: result.usage,
             })
           );

@@ -18,6 +18,7 @@ const ServerEnvSchema = z.object({
   OPENAI_API_KEY: z.string().optional().or(z.literal("")),
   OPENAI_BASE_URL: z.string().url().optional().or(z.literal("")),
   OPENAI_MODEL: z.string().optional().or(z.literal("")),
+  JABZEN_CREATOR_USER_ID: z.string().uuid().optional().or(z.literal("")),
 });
 
 export function getServerEnv() {
