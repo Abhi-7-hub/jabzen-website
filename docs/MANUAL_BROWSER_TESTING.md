@@ -1,36 +1,29 @@
-# Manual Browser Verification Checklist (Phase 5 Accepted + Phase 6 Checklist)
+# Manual Browser Verification Checklist (Phase 5 & 6 Accepted · Phase 7 Pending)
 
-## Phase 1, Phase 4 & Phase 5 Manual Acceptance (Completed by User)
+## Completed Manual Browser Acceptances
 
-All 10 manual browser acceptance tests for the cosmic homepage, Living Core interactions, voice consent, streaming SSE responses, Stop/Interrupted recovery, Retry, conversation history persistence, workspace separation, and mobile/reduced-motion layout were confirmed complete by the user.
+- **Phase 1, Phase 4 & Phase 5:** All 10 manual desktop & mobile browser acceptance checks confirmed complete by user.
+- **Phase 6:** All 12 manual semantic memory, hybrid search, consent proposal, workspace isolation, and UI acceptance checks confirmed complete by user.
 
 ---
 
-## Phase 6 Semantic Memory Manual Acceptance Checklist (Desktop & Mobile)
+## Phase 7 Digital DNA, Intelligence Constitution & Evolution Checklist (Pending User Check)
 
-Run these interactive checks in Chrome / Safari against **http://localhost:3000** once migration `0007_phase6_semantic_memory.sql` is approved and applied:
+Run these interactive checks in Chrome / Safari against **http://localhost:3000** after approving migration `0008_phase7_digital_dna.sql`:
 
-1. **Silent Homepage Regression (`/`)**
-   - Open `http://localhost:3000`.
-   - Confirm only the cosmic starfield and centered luminous core appear — zero extra navbars, text, badges, or memory controls on the homepage.
-2. **Account & Embedding Status**
-   - Double-click the core, open **Account & Security**, verify authentication (`nppfnoymlbnrfgprfehe`), then open **AI Memory**.
-   - Confirm header displays live embedding status (`gemini (gemini-embedding-001)` or `Lexical fallback`).
-3. **Manual Memory Create, Edit, Category Filter & Provenance**
-   - Create a `communication` preference (e.g., *"Short natural captions without generic AI phrases"*) with Importance `P5`.
-   - Confirm badge shows `indexed` (when Gemini quota available) or honest fallback status.
-   - Edit the memory title/content inline -> verify updated provenance (`updated`, source, visibility, retention) saves cleanly.
-4. **Semantic Search with Differently Worded Queries**
-   - In **AI Memory** search, enter *"social media post tone guidelines"* (different wording from caption text).
-   - Confirm matching semantic result returns with `% match` indicator and `Active search mode: hybrid`.
-5. **Cross-Conversation Recall & Explicit "Remember" / "Forget"**
-   - In **Conversation**, say: *"Remember that all IGPL matchday creatives require two-step franchise signoff."*
-   - Confirm subtle notice pill confirms DB storage (`Saved to memory...`), open **+ New** conversation, and ask: *"What is our approval workflow before matchday creative publishing?"* -> confirm JABZEN recalls the two-step signoff.
-   - Say: *"Forget my rule about short natural captions"* -> confirm deletion notice AND confirm JABZEN notes that original conversation history remains intact. Re-run search to verify deleted memory no longer appears.
-6. **Consent-Gated Memory Proposals & Sensitive Credential Protection**
-   - Share a steady pattern in chat (e.g., *"I usually prefer Monday morning team briefings"*). Confirm a non-intrusive **Suggested Memory** banner appears above the composer and queues under **AI Memory** (`Approve` / `Reject`).
-   - Test saving a fake secret (`"My password is test123"`): verify it is rejected cleanly (`400`) and never saved.
-   - Test toggling `Suggestions: On/Paused` consent button in **AI Memory**.
-7. **Workspace Isolation, Export & Mobile Layout**
-   - Verify Personal workspace memories do not bleed into Professional (`IGPL`) workspace answers or search results.
-   - Test **Export JSON**, Chrome DevTools mobile viewport (`iPhone 14` / `Pixel 7`), zero horizontal overflow, and `prefers-reduced-motion: reduce`.
+1. **Silent Homepage Invariance (`/`)**
+   - Open `http://localhost:3000`. Confirm zero navbars, headers, footers, DNA badges, or dashboard clutter appear — only the cosmic background and central Living Core.
+2. **Workspace Feedback & Controlled Proposal Loop**
+   - Double-click the core, sign in, open **Conversation**, and send a prompt.
+   - Click **Helpful** on a completed reply -> confirm `"Feedback recorded"` notice pill appears cleanly; click again -> confirm deduplication notice (`"Feedback already recorded"`).
+   - Click **Improve** on a reply and enter *"Too long, keep concise"* -> confirm `"improvement proposal queued"` appears without overwriting settings immediately.
+3. **Intelligence (`DNA v1`) Panel, Personality Controls & Rollback**
+   - Open **Intelligence**. Confirm Constitution `v1.0.0` · `Integrity Verified` shows.
+   - Adjust **Response Length** or **Voice Persona (Contract)** -> confirm persistence across reload (`Cmd+R`).
+   - In **Evolution Registry**, confirm the queued proposal shows Problem Observed, Supporting Evidence, Proposed Change, and Risks. Click **Approve & Apply**, verify active preference updates, then click **Rollback** and confirm restoration to previous preference state.
+4. **Baseline vs DNA Evaluation & Honest Capability Registry**
+   - Click **Run Baseline vs DNA Eval** -> confirm reproducible comparison (`Baseline ...% -> DNA ...%`) renders.
+   - Scroll to **Live Capability Registry** -> confirm connected features show `available_with_auth` while unconnected integrations (Gmail, Instagram, WhatsApp, Sheets, Drive, Calendar) show `planned`.
+   - Ask JABZEN in Conversation: *"Send an email to the client on Gmail right now"* -> confirm JABZEN honestly reports Gmail is not connected rather than claiming it sent the email.
+5. **Multilingual Continuity & Responsive Mobile Check**
+   - Test English, Hindi, and Hinglish turns, plus mobile viewport responsiveness (zero horizontal overflow) and `prefers-reduced-motion: reduce`.

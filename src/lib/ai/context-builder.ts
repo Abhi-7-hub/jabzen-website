@@ -161,10 +161,7 @@ export function formatUntrustedMemoriesBlock(input: {
 export interface AssembledContext {
   workspaceName: string;
   workspaceScope: WorkspaceType;
-  preferences: Pick<
-    DbUserPreferences,
-    "preferred_language" | "autonomy_level" | "proactive_frequency"
-  >;
+  preferences: DbUserPreferences;
   memoriesBlock: string | null;
   memoriesUsedCount: number;
   retrievalMode: RetrievalMode;
@@ -174,6 +171,40 @@ export interface AssembledContext {
     historyTokens: number;
     droppedHistoryCount: number;
   };
+}
+
+async function loadUserPreferencesSafe(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<DbUserPreferences> {
+  const phase7Res = await supabase
+    .from("user_preferences")
+    .select(
+      "user_id, preferred_language, voice_enabled, autonomy_level, proactive_frequency, reduced_motion, communication_formality, response_length, humor_level, friendliness, preferred_style, voice_persona, evolution_autonomy_level"
+    )
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (!phase7Res.error && phase7Res.data) {
+    return phase7Res.data as DbUserPreferences;
+  }
+
+  const phase4Res = await supabase
+    .from("user_preferences")
+    .select("user_id, preferred_language, voice_enabled, autonomy_level, proactive_frequency, reduced_motion")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  return (
+    (phase4Res.data as DbUserPreferences | null) ?? {
+      user_id: userId,
+      preferred_language: "auto",
+      voice_enabled: false,
+      autonomy_level: 2,
+      proactive_frequency: "balanced",
+      reduced_motion: false,
+    }
+  );
 }
 
 export async function assembleAuthorizedContext(input: {
@@ -186,17 +217,13 @@ export async function assembleAuthorizedContext(input: {
 }): Promise<AssembledContext> {
   const { supabase, userId, workspaceId, conversationId, excludeMessageIds = [], currentQuery } = input;
 
-  const [wsRes, prefRes, historyRes, searchRes] = await Promise.all([
+  const [wsRes, preferences, historyRes, searchRes] = await Promise.all([
     supabase
       .from("workspaces")
       .select("id, name, type")
       .eq("id", workspaceId)
       .maybeSingle(),
-    supabase
-      .from("user_preferences")
-      .select("preferred_language, autonomy_level, proactive_frequency")
-      .eq("user_id", userId)
-      .maybeSingle(),
+    loadUserPreferencesSafe(supabase, userId),
     supabase
       .from("conversation_messages")
       .select("id, role, content, created_at")
@@ -218,15 +245,6 @@ export async function assembleAuthorizedContext(input: {
 
   const workspaceName = wsRes.data?.name || "Workspace";
   const workspaceScope = (wsRes.data?.type as WorkspaceType) || "personal";
-
-  const preferences = {
-    preferred_language:
-      (prefRes.data?.preferred_language as DbUserPreferences["preferred_language"]) || "auto",
-    autonomy_level: prefRes.data?.autonomy_level ?? 2,
-    proactive_frequency:
-      (prefRes.data?.proactive_frequency as DbUserPreferences["proactive_frequency"]) ||
-      "balanced",
-  };
 
   const excluded = new Set(excludeMessageIds);
   const rawHistory: AiMessageInput[] = (historyRes.data || [])

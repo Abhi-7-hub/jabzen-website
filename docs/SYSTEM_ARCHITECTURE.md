@@ -80,3 +80,11 @@ Defined cleanly in `src/lib/integrations/registry.ts` (all integrations remain m
 - **Controlled Lifecycle (`src/lib/ai/memory-lifecycle.ts` & `/api/memories/*`):**
   - Supports `/api/memories` (CRUD + re-embed on text change), `/api/memories/search` (hybrid search), `/api/memories/proposals` (approve/reject pending proposals), and `/api/memories/reindex` (bounded batch <= 10).
   - Handles explicit conversational `Remember`/`Forget` commands with DB-verified `<memory_action_result>` facts and queues lightweight pattern observations into `memory_proposals` (never auto-writing unapproved permanent memories).
+
+---
+
+## 6. Phase 7 Digital DNA, Constitution & Continuous Evolution (`src/lib/dna/`, `src/lib/capabilities/`, `src/lib/evolution/`)
+
+- **Digital DNA Constitution (`src/lib/dna/`):** Zod-validated, frozen 7-layer architecture (`Core`, `Cognitive`, `Behavioural`, `Personal`, `Adaptive`, `Evolution`, `Safety`) verified at runtime via SHA-256 digest (`verifyConstitutionIntegrity`) with strict 7-rank instruction precedence.
+- **Capability Registry & Cognitive Pipeline (`src/lib/capabilities/registry.ts`, `src/lib/ai/cognitive-pipeline.ts`):** Evaluates real availability across AI providers, embeddings, DB health, and planned OAuth integrations; injects honest limitation guards whenever unavailable external actions (e.g., Gmail/Instagram sends) are requested.
+- **Experience & Evolution Registry (`src/lib/evolution/`):** Structured `experience_events` with deduplication & credential blocking, feedback -> reviewable low-risk `evolution_proposals` (`Levels 0-2`), snapshot-backed `approve_apply` and `rollback`, and `runPhase7DeterministicEvaluation()` comparing Baseline vs Digital DNA at `₹0` extra LLM cost.

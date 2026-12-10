@@ -25,6 +25,7 @@ export type WorkspacePanelId =
   | "calendar"
   | "reports"
   | "memory"
+  | "dna"
   | "integrations"
   | "automation"
   | "settings";

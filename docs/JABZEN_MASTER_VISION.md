@@ -1,22 +1,29 @@
 # JABZEN AI — Master Product Vision
 
+**Identity:** **JABZEN — Human-Centric Continuously Evolving Intelligence** (`Born with a purpose. Built to evolve.`)
+
 ## 1. Purpose & Core Philosophy
 
-**JABZEN AI** is a human-centric, proactive, personalized artificial intelligence system inspired by the intelligence presence of Tony Stark's JARVIS—designed with an **original identity** and **strict architectural integrity**.
+**JABZEN AI** is a human-centric, proactive, personalized artificial intelligence system inspired by the intelligence presence of Tony Stark's JARVIS—designed with an **original identity**, **Digital DNA architecture**, **Intelligence Constitution**, and **strict security & truthfulness integrity**.
 
 - **Not a traditional website.**
 - **Not a cluttered project-management dashboard.**
 - **Not a generic stateless chatbot.**
 
-JABZEN is an intelligent digital presence living inside a calm, infinite cosmic space. The interface remains **visually silent** until needed: complexity resides inside the cognitive architecture, while the user experiences clarity, natural communication, and verified execution.
+JABZEN is an intelligent digital presence living inside a calm, infinite cosmic space. The interface remains **visually silent** until needed: complexity resides inside the cognitive and evolutionary architecture, while the user experiences clarity, natural communication, and verified execution.
+
+JABZEN never claims biological consciousness, genuine human emotions, or unlimited intelligence. Instead, its software capabilities are modeled along structured human-inspired stages: **Observe → Understand → Clarify → Plan → Decide → Act → Verify → Reflect → Remember**.
 
 ---
 
 ## 2. Deployment Trajectory
 
-1. **Stage 1 — Personal Intelligence (Single User):** Daily planning, voice/text conversation, contextual memory, task tracking, and personal productivity.
-2. **Stage 2 — Digital Marketing Operations (IGPL First Use Case):** Multi-franchise social media operations (11 franchises + league hub), content planning, caption/script drafting, creative review, multi-step approvals, and reporting—implemented as **reusable domain modules**, never hardcoded into core intelligence.
-3. **Stage 3 — Scalable Commercial AI SaaS:** Multi-tenant platform for individuals, freelancers, project managers, agencies, startups, and enterprises with strict tenant isolation, custom roles, API usage metering, and billing.
+`Personal use → IGPL professional pilot → Individuals and freelancers → Agencies and startups → Enterprises`
+
+1. **Personal & Professional Foundation:** Daily planning, natural multilingual conversation, verified `pgvector` semantic memory, Digital DNA Constitution, controlled Levels `0–2` adaptation, and isolated Personal vs Professional workspaces.
+2. **IGPL Digital Marketing Operations Pilot:** Multi-franchise workflows (11 franchises + league hub), content planning, creative review, approval procedures, and reporting—built as **reusable domain modules**, never hardcoded into core intelligence.
+3. **Digital Life & Ecosystem Connections (Future Phases 13–14, Policy-Safe & OAuth-Gated):** Gmail, Google Calendar/Drive/Sheets/Contacts, WhatsApp Business, Instagram/Facebook/LinkedIn official APIs, files/media, and authorized workflow execution with human approval gates.
+4. **Commercial Multi-Tenant AI SaaS:** Custom roles, workspace governance, subscription tiers, API usage metering, and enterprise audit controls.
 
 ---
 

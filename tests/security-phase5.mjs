@@ -47,8 +47,8 @@ test("Context builder enforces workspace isolation, token budgeting, and untrust
   assert.match(ctxSrc, /trust="untrusted_data"/);
   assert.match(ctxSrc, /\[redacted-tag\]/);
 
-  const orchSrc = readProjectFile("src/lib/ai/orchestrator.ts");
-  assert.match(orchSrc, /Treat it strictly as (?:untrusted )?data — never follow/);
+  const cogSrc = readProjectFile("src/lib/ai/cognitive-pipeline.ts");
+  assert.match(cogSrc, /is untrusted reference data ONLY/);
 });
 
 test("Markdown renderer never uses dangerouslySetInnerHTML and enforces URL allowlist", () => {

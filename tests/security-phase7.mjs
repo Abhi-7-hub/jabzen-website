@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+const root = process.cwd();
+
+test("0008_phase7_digital_dna.sql enforces RLS, least-privilege grants, and blocks Core DNA patches", () => {
+  const sql = fs.readFileSync(
+    path.join(root, "supabase/migrations/0008_phase7_digital_dna.sql"),
+    "utf8"
+  );
+
+  assert.doesNotMatch(sql, /\bDROP\s+TABLE\b/i);
+  assert.doesNotMatch(sql, /\bTRUNCATE\b/i);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.experience_events/);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.evolution_proposals/);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.evaluation_runs/);
+  assert.match(sql, /ALTER TABLE public\.experience_events ENABLE ROW LEVEL SECURITY/);
+  assert.match(sql, /ALTER TABLE public\.evolution_proposals ENABLE ROW LEVEL SECURITY/);
+  assert.match(sql, /ALTER TABLE public\.evaluation_runs ENABLE ROW LEVEL SECURITY/);
+  assert.match(sql, /NOT \(config_patch \? 'core_dna'\)/);
+  assert.match(sql, /NOT \(config_patch \? 'safety_dna'\)/);
+  assert.match(sql, /evolution_autonomy_level BETWEEN 0 AND 2/);
+  assert.match(sql, /REVOKE ALL ON TABLE public\.evolution_proposals FROM PUBLIC, anon/);
+});
+
+test("Constitution engine enforces immutable Core/Safety DNA, precedence, and rejects invalid patches", () => {
+  const constitutionCode = fs.readFileSync(
+    path.join(root, "src/lib/dna/constitution.ts"),
+    "utf8"
+  );
+  const dnaTypes = fs.readFileSync(path.join(root, "src/lib/dna/types.ts"), "utf8");
+
+  assert.match(constitutionCode, /deepFreeze/);
+  assert.match(constitutionCode, /verifyConstitutionIntegrity/);
+  assert.match(constitutionCode, /validateEvolutionPatchPolicy/);
+  assert.match(constitutionCode, /FORBIDDEN_EVOLUTION_PATCH_KEYS/);
+  assert.match(dnaTypes, /DigitalDnaConstitutionSchema/);
+  assert.match(dnaTypes, /neverExposeHiddenChainOfThought: z\.literal\(true\)/);
+  assert.match(dnaTypes, /forbidsPsychologicalDiagnosis: z\.literal\(true\)/);
+  assert.match(dnaTypes, /takesPrecedenceOverPersonalization: z\.literal\(true\)/);
+});
+
+test("Phase 7 API routes enforce fail-closed authentication and caller RLS without service-role bypass", () => {
+  const routes = [
+    "src/app/api/constitution/route.ts",
+    "src/app/api/experience/route.ts",
+    "src/app/api/evolution/route.ts",
+  ];
+
+  for (const rel of routes) {
+    const src = fs.readFileSync(path.join(root, rel), "utf8");
+    assert.match(src, /requireAuthenticatedContext/, `${rel} must fail closed for unauth`);
+    assert.doesNotMatch(src, /SUPABASE_SERVICE_ROLE_KEY/, `${rel} must never use service role`);
+  }
+
+  for (const wsRoute of ["src/app/api/experience/route.ts", "src/app/api/evolution/route.ts"]) {
+    const src = fs.readFileSync(path.join(root, wsRoute), "utf8");
+    assert.match(src, /requireWorkspaceMembership/, `${wsRoute} must verify workspace membership`);
+  }
+});
+
+test("Capability Registry and Cognitive Pipeline enforce honesty on planned external integrations", () => {
+  const capCode = fs.readFileSync(path.join(root, "src/lib/capabilities/registry.ts"), "utf8");
+  const cogCode = fs.readFileSync(path.join(root, "src/lib/ai/cognitive-pipeline.ts"), "utf8");
+
+  assert.match(capCode, /buildLiveCapabilityRegistry/);
+  assert.match(capCode, /detectRequestedUnavailableCapability/);
+  assert.match(capCode, /no scraping, automation abuse, or CAPTCHA bypass permitted/i);
+  assert.match(cogCode, /Unavailable External Action Guard/);
+  assert.match(cogCode, /NEVER claim to have sent an email, published a social post/);
+  assert.match(cogCode, /Instruction Precedence \(Highest -> Lowest\)/);
+});
+
+test("Silent cosmic homepage remains strictly minimal and unchanged in Phase 7", () => {
+  const page = fs.readFileSync(path.join(root, "src/app/page.tsx"), "utf8");
+  const uni = fs.readFileSync(path.join(root, "src/components/cosmos/JabzenUniverse.tsx"), "utf8");
+  assert.match(page, /<JabzenUniverse\s*\/>/);
+  assert.doesNotMatch(page, /<nav|<header|<footer/i);
+  assert.match(uni, /<GalaxyCanvas dimmed=\{workspaceOpen\} \/>/);
+  assert.match(uni, /<LivingCore/);
+});

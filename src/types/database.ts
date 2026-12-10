@@ -121,7 +121,93 @@ export interface DbUserPreferences {
   autonomy_level: number;
   proactive_frequency: "quiet" | "balanced" | "proactive";
   reduced_motion: boolean;
+  communication_formality?: "casual" | "balanced" | "formal";
+  response_length?: "concise" | "balanced" | "detailed";
+  humor_level?: "off" | "subtle" | "natural";
+  friendliness?: "direct" | "warm" | "supportive";
+  preferred_style?: string;
+  voice_persona?: "neutral" | "female_warm" | "male_calm";
+  evolution_autonomy_level?: 0 | 1 | 2;
   updated_at?: string;
+}
+
+export type ExperienceEventType =
+  | "helpful"
+  | "unhelpful"
+  | "user_correction"
+  | "accepted_output"
+  | "rejected_output"
+  | "preference_confirmed"
+  | "task_outcome"
+  | "workflow_failure"
+  | "improvement_proposal"
+  | "validation_result";
+
+export type ExperienceOutcome = "positive" | "negative" | "neutral" | "pending";
+
+export interface DbExperienceEvent {
+  id: string;
+  user_id: string;
+  workspace_id: string;
+  conversation_id: string | null;
+  message_id: string | null;
+  event_type: ExperienceEventType;
+  outcome: ExperienceOutcome;
+  signal_summary: string;
+  evidence: Record<string, unknown>;
+  consent_granted: boolean;
+  retention_policy: RetentionPolicy;
+  evaluation_status: "pending" | "reviewed" | "promoted" | "dismissed";
+  dedup_key: string | null;
+  created_at: string;
+}
+
+export type EvolutionProposalStatus =
+  | "proposed"
+  | "validated"
+  | "active"
+  | "rolled_back"
+  | "rejected";
+
+export interface DbEvolutionProposal {
+  id: string;
+  user_id: string;
+  workspace_id: string;
+  source_experience_id: string | null;
+  constitution_version: string;
+  version_tag: string;
+  previous_version_id: string | null;
+  title: string;
+  problem_observed: string;
+  supporting_evidence: string;
+  proposed_change: string;
+  affected_capabilities: string[];
+  expected_benefit: string;
+  potential_risks: string;
+  required_validation: string;
+  requires_approval: boolean;
+  autonomy_level: number;
+  config_patch: Record<string, unknown>;
+  previous_snapshot: Record<string, unknown>;
+  status: EvolutionProposalStatus;
+  validation_notes: string | null;
+  rollback_reason: string | null;
+  created_at: string;
+  activated_at: string | null;
+  rolled_back_at: string | null;
+}
+
+export interface DbEvaluationRun {
+  id: string;
+  user_id: string;
+  workspace_id: string;
+  constitution_version: string;
+  evolution_version_tag: string | null;
+  suite_name: string;
+  baseline_score: number;
+  post_change_score: number;
+  metrics: Record<string, unknown>;
+  created_at: string;
 }
 
 export interface DbConsentRecord {

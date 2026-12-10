@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getEmbeddingConfigStatus } from "@/lib/ai/embeddings";
 import { getActiveAiAvailability } from "@/lib/ai/orchestrator";
+import { verifyConstitutionIntegrity } from "@/lib/dna/constitution";
 import { getVerifiedSession } from "@/lib/auth/session";
 import { getSystemConfigStatus } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -27,7 +28,7 @@ export async function GET() {
 
   return NextResponse.json({
     product: "JABZEN AI",
-    phase: "Phase 6 Semantic Memory",
+    phase: "Phase 7 Digital DNA",
     status: "ok",
     connections: {
       supabase: config.supabaseConfigured ? "configured" : "not_configured",
@@ -41,6 +42,7 @@ export async function GET() {
       aiProviders: config.providers,
       providerMode: config.selectedProviderMode,
       embedding: getEmbeddingConfigStatus(),
+      constitution: verifyConstitutionIntegrity(),
     },
   });
 }

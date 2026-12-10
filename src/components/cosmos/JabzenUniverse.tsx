@@ -7,11 +7,18 @@ import { JabzenWorkspace } from "@/components/workspace/JabzenWorkspace";
 import { INITIAL_MEMORIES } from "@/lib/workspace-data";
 import type { AiAvailabilityStatus } from "@/lib/ai/types";
 import type { RetrievalMode } from "@/lib/ai/memory-retrieval";
+import type { CapabilityDescriptor } from "@/lib/capabilities/registry";
+import {
+  extractDefaultPersonalityConfig,
+  type PersonalityConfig,
+} from "@/lib/dna/types";
+import type { EvaluationComparisonReport } from "@/lib/evolution/evaluator";
 import type {
   DbAuditLogRecord,
   DbConsentRecord,
   DbConversation,
   DbConversationMessage,
+  DbEvolutionProposal,
   DbMemoryProposal,
   DbMemoryRecord,
   DbWorkspaceSummary,
@@ -152,6 +159,18 @@ export function JabzenUniverse() {
   } | null>(null);
   const [memoryLearningConsent, setMemoryLearningConsent] = useState(true);
   const [memoryNotice, setMemoryNotice] = useState<string | null>(null);
+  const [personality, setPersonality] = useState<PersonalityConfig>(() =>
+    extractDefaultPersonalityConfig()
+  );
+  const [constitutionSummary, setConstitutionSummary] = useState<{
+    version: string;
+    valid: boolean;
+    integrityHash: string;
+  } | null>(null);
+  const [capabilities, setCapabilities] = useState<CapabilityDescriptor[]>([]);
+  const [evolutionProposals, setEvolutionProposals] = useState<DbEvolutionProposal[]>([]);
+  const [evalReport, setEvalReport] = useState<EvaluationComparisonReport | null>(null);
+  const [dnaNotice, setDnaNotice] = useState<string | null>(null);
   const [auditLogs, setAuditLogs] = useState<DbAuditLogRecord[]>([]);
   const [dbErrorNotice, setDbErrorNotice] = useState<string | null>(null);
 
@@ -287,6 +306,10 @@ export function JabzenUniverse() {
         setMemories(INITIAL_MEMORIES);
         setMemoryProposals([]);
         setMemoryRetrievalMode(null);
+        setEvolutionProposals([]);
+        setCapabilities([]);
+        setConstitutionSummary(null);
+        setEvalReport(null);
         setAuditLogs([]);
         setConversations([]);
         setActiveConversationId(null);
@@ -303,14 +326,17 @@ export function JabzenUniverse() {
     const loadWorkspaceData = async () => {
       setDbErrorNotice(null);
       try {
-        const [memRes, propRes, consentRes, prefRes, auditRes, convList] = await Promise.all([
-          fetch(`/api/memories?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
-          fetch(`/api/memories/proposals?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
-          fetch("/api/consents"),
-          fetch("/api/preferences"),
-          fetch(`/api/audit?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
-          fetchConversationsList(activeWorkspaceId, ""),
-        ]);
+        const [memRes, propRes, consentRes, prefRes, auditRes, convList, constRes, evoRes] =
+          await Promise.all([
+            fetch(`/api/memories?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
+            fetch(`/api/memories/proposals?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
+            fetch("/api/consents"),
+            fetch("/api/preferences"),
+            fetch(`/api/audit?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
+            fetchConversationsList(activeWorkspaceId, ""),
+            fetch("/api/constitution"),
+            fetch(`/api/evolution?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
+          ]);
 
         if (cancelled) return;
 
@@ -335,8 +361,7 @@ export function JabzenUniverse() {
         }
         if (prefRes.ok) {
           const prefJson = (await prefRes.json()) as {
-            preferences?: {
-              preferred_language?: LanguageMode;
+            preferences?: Partial<PersonalityConfig> & {
               autonomy_level?: AutonomyLevel;
               voice_enabled?: boolean;
             };
@@ -350,6 +375,23 @@ export function JabzenUniverse() {
           if (typeof prefJson.preferences?.voice_enabled === "boolean") {
             setMicGranted(prefJson.preferences.voice_enabled);
           }
+          if (prefJson.preferences) {
+            setPersonality(extractDefaultPersonalityConfig(prefJson.preferences));
+          }
+        }
+        if (constRes.ok) {
+          const constJson = (await constRes.json()) as {
+            integrity?: { version: string; valid: boolean; integrityHash: string };
+            capabilities?: CapabilityDescriptor[];
+            evaluationSummary?: EvaluationComparisonReport;
+          };
+          if (constJson.integrity) setConstitutionSummary(constJson.integrity);
+          if (constJson.capabilities) setCapabilities(constJson.capabilities);
+          if (constJson.evaluationSummary) setEvalReport(constJson.evaluationSummary);
+        }
+        if (evoRes.ok) {
+          const evoJson = (await evoRes.json()) as { proposals?: DbEvolutionProposal[] };
+          setEvolutionProposals(evoJson.proposals ?? []);
         }
         if (auditRes.ok) {
           const auditJson = (await auditRes.json()) as { auditLogs?: DbAuditLogRecord[] };
@@ -1184,6 +1226,129 @@ export function JabzenUniverse() {
     setMemories((prev) => prev.filter((m) => m.id !== id));
   };
 
+  const handleUpdatePersonality = async (patch: Partial<PersonalityConfig>) => {
+    const next = { ...personality, ...patch };
+    setPersonality(next);
+    if (patch.preferred_language) setLanguage(patch.preferred_language);
+    if (!session.authenticated) return;
+
+    const res = await fetch("/api/preferences", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      phase7PrefsPending?: boolean;
+    };
+    if (!res.ok) {
+      setDnaNotice(json.error || "Unable to update personality settings.");
+    } else if (json.phase7PrefsPending) {
+      setDnaNotice("Saved core settings; apply migration 0008 for extended personality columns.");
+    } else {
+      setDnaNotice("Personality & adaptive boundaries saved.");
+    }
+  };
+
+  const handleSubmitFeedback = async (
+    messageId: string,
+    eventType: "helpful" | "unhelpful" | "user_correction",
+    signalSummary: string,
+    suggestedChange?: string
+  ) => {
+    if (!session.authenticated || !activeWorkspaceId) return;
+    const res = await fetch("/api/experience", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        workspaceId: activeWorkspaceId,
+        conversationId: activeConversationId,
+        messageId,
+        eventType,
+        signalSummary: signalSummary || `User marked response ${eventType}.`,
+        suggestedChange,
+      }),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      duplicate?: boolean;
+      generatedProposal?: DbEvolutionProposal | null;
+      error?: string;
+    };
+    if (res.ok) {
+      if (json.generatedProposal) {
+        setEvolutionProposals((prev) => [
+          json.generatedProposal!,
+          ...prev.filter((p) => p.id !== json.generatedProposal!.id),
+        ]);
+        setMemoryNotice(
+          `Feedback recorded & improvement proposal queued: "${json.generatedProposal.title}" (review in Intelligence).`
+        );
+      } else {
+        setMemoryNotice(
+          json.duplicate ? "Feedback already recorded for this message." : "Feedback recorded."
+        );
+      }
+    } else {
+      setMemoryNotice(json.error || "Could not record feedback right now.");
+    }
+  };
+
+  const handleResolveEvolution = async (
+    id: string,
+    action: "approve_apply" | "reject" | "rollback",
+    reason?: string
+  ) => {
+    if (!session.authenticated || !activeWorkspaceId) return;
+    const res = await fetch("/api/evolution", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, workspaceId: activeWorkspaceId, action, reason }),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      proposal?: DbEvolutionProposal;
+      error?: string;
+    };
+    if (res.ok && json.proposal) {
+      setEvolutionProposals((prev) => prev.map((p) => (p.id === id ? json.proposal! : p)));
+      setDnaNotice(
+        action === "approve_apply"
+          ? `Activated ${json.proposal.version_tag}.`
+          : action === "rollback"
+            ? `Rolled back ${json.proposal.version_tag} to previous preferences.`
+            : `Rejected ${json.proposal.version_tag}.`
+      );
+      const prefRes = await fetch("/api/preferences");
+      if (prefRes.ok) {
+        const pj = (await prefRes.json()) as { preferences?: Partial<PersonalityConfig> };
+        if (pj.preferences) {
+          setPersonality(extractDefaultPersonalityConfig(pj.preferences));
+          if (pj.preferences.preferred_language) setLanguage(pj.preferences.preferred_language);
+        }
+      }
+    } else {
+      setDnaNotice(json.error || "Unable to update evolution proposal.");
+    }
+  };
+
+  const handleRunEvaluation = async () => {
+    if (!session.authenticated || !activeWorkspaceId) return;
+    const res = await fetch("/api/evolution", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "record_evaluation", workspaceId: activeWorkspaceId }),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      report?: EvaluationComparisonReport;
+      saved?: boolean;
+    };
+    if (res.ok && json.report) {
+      setEvalReport(json.report);
+      setDnaNotice(
+        `Evaluation complete: Baseline ${(json.report.baselineScore * 100).toFixed(0)}% -> DNA ${(json.report.postChangeScore * 100).toFixed(0)}%${json.saved ? " (saved)" : ""}.`
+      );
+    }
+  };
+
   const handleUpdateLanguage = async (nextLang: LanguageMode) => {
     setLanguage(nextLang);
     if (session.authenticated) {
@@ -1338,6 +1503,17 @@ export function JabzenUniverse() {
         }}
         onCreateWorkspace={handleCreateWorkspace}
         onRefreshSession={refreshSessionAndHealth}
+        personality={personality}
+        constitutionSummary={constitutionSummary}
+        capabilities={capabilities}
+        evolutionProposals={evolutionProposals}
+        evalReport={evalReport}
+        dnaNotice={dnaNotice}
+        onDismissDnaNotice={() => setDnaNotice(null)}
+        onUpdatePersonality={handleUpdatePersonality}
+        onSubmitFeedback={handleSubmitFeedback}
+        onResolveEvolution={handleResolveEvolution}
+        onRunEvaluation={handleRunEvaluation}
         auditLogs={auditLogs}
         dbErrorNotice={dbErrorNotice}
       />

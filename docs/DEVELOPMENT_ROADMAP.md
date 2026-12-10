@@ -1,25 +1,32 @@
-# JABZEN AI — Development Roadmap (Updated Phase 5)
+# JABZEN AI — Development Roadmap (Updated Phase 7)
 
-- **Phase 1 (Completed — Live Static Preview + Local Next.js):** Repository audit, backup branches, galaxy homepage, living cosmic core (9 event-driven states), native `<dialog>` minimal workspace, Return-to-Core, Hostinger static preview (`https://jabzen.com`).
-- **Phase 2–3 (Merged into Phase 1 Shell):** Core interaction states (click/double-click/keyboard/touch), reduced-motion compliance, progressive workspace transition, honest unconfigured `/api/ai/chat` endpoint.
-- **Phase 4 (Completed — Free-First Secure Foundation):**
-  - Hardware & dependency audit (`Apple M1 8 GB`, ESLint 9 security cleanup).
-  - Supabase Free Tier SQL migrations applied and verified (`0001`–`0005`: `extensions.vector`, multi-tenant workspaces, RBAC, 13 memory scopes, consent, append-only audit logs, 34 FK indexes, `private.*` RLS helpers, least-privilege `authenticated` grants, `INSERT ... RETURNING` fix, `0` Advisor security/performance warnings, and passing positive/negative SQL authorization tests).
-  - `@supabase/ssr` middleware, `/api/auth/session`, `/api/auth/signout`, `/auth/callback` (open-redirect hardened), authenticated `/api/workspaces`, `/api/memories`, `/api/preferences`, `/api/consents`, `/api/audit`, and Workspace Account/Memory/Audit UI.
-  - Provider-independent AI abstraction (`ollama`, `gemini`, `openai`-compatible) with timeouts, rate limiting, bounded retries/failover, fail-closed `503`, and live verified free-tier Gemini connectivity (`gemini-3.5-flash-lite`), including natural Hindi/English/Hinglish multi-turn browser verification.
-  - Personal Digital Twin modular integration registry (`src/lib/integrations/registry.ts`).
-  - Automated security test suite (`tests/security-phase4.mjs`) and live multi-tenant RLS harness (`scripts/verify-supabase-rls.mjs`).
-- **Phase 5 (Completed & User-Accepted — Persistent Conversation & Contextual Intelligence):**
-  - Supabase migration `0006_phase5_conversations_hardening.sql` applied (`20261209181929`): `status`, `client_request_id`, `metadata`, `idx_conv_messages_dedup`, `idx_conversations_ws_user_updated`, `idx_conv_messages_conv_created`, and `private.bump_conversation_updated_at()` trigger.
-  - PostgreSQL-backed `conversations` and `conversation_messages` persistence (`/api/conversations`, `/api/conversations/[id]`, `src/lib/ai/message-persistence.ts`), safe deduplication, rename, search, delete, and session/refresh restoration.
-  - Real server-side SSE streaming (`/api/ai/chat/stream`, Gemini SSE `streamComplete` with zero-duplicate pre-first-byte failover), event-driven core states (`thinking` → `speaking` → `completed` / `error`), Stop (preserving partial `interrupted` replies), and Retry without duplicate user messages.
-  - All 10 Phase 5 manual desktop & mobile browser acceptance checks confirmed complete by user.
-- **Phase 6 (Database & Backend Verified — Pending Manual Browser Acceptance):**
-  - Supabase migration `0007_phase6_semantic_memory.sql` applied (`20261209193314`): extends `memory_category` (`communication`, `workflow`, `team`, `behavioural`), extends `memory_records` (`importance`, `embedding_status/provider/model/dimension/error`, `content_hash`, `last_retrieved_at`, `retrieval_count`, `source_conversation_id`, stored `'simple'` `tsvector`), adds `HNSW` cosine index & `GIN` index, creates `public.memory_proposals` with RLS, and creates `SECURITY INVOKER` `search_memories_hybrid` and `mark_memories_retrieved` (`0` DB Advisor security/performance warnings).
-  - Provider-independent embedding engine (`src/lib/ai/embeddings/*`): live-verified `gemini-embedding-001` (`768`-dim L2-normalized vectors), local privacy-first Ollama adapter, dimension-mismatch blocker, rate limiter, and `'simple'` lexical fallback.
-  - Controlled memory lifecycle (`Observe → Identify → Propose → Confirm → Store → Retrieve → Review → Update/Delete`): sensitive credential blocker, deduplication, conflict detection, explicit `Remember`/`Forget` conversation commands, consent-gated `memory_proposals`, and extended AI Memory UI (search, category filter, inline edit, proposal queue, reindex, consent toggle, JSON export).
-  - Live automated semantic E2E (`npm run verify:phase6`), `npm run verify:rls`, and regression suites passed cleanly; desktop & mobile manual browser acceptance checklist in `docs/MANUAL_BROWSER_TESTING.md` awaits user testing.
-- **Phase 7:** Natural voice pipeline (consent-gated speech input + responsive spoken output / barge-in).
-- **Phase 8–9:** Verified project/task lifecycle + proactive background monitoring & contextual questioning.
-- **Phase 10–12:** Permissioned Autonomy Levels 1–5, Gmail/Calendar/Sheets/Drive/Social integrations, personal testing, and IGPL 11-franchise team testing.
-- **Phase 13:** Multi-org commercial SaaS expansion & metered billing.
+## Completed & Verified Foundations
+
+- **Phase 1–3 (Completed):** Galaxy homepage, silent Cosmic Core (9 event-driven states), native `<dialog>` workspace, Return-to-Core, reduced-motion, Hostinger static preview (`https://jabzen.com`).
+- **Phase 4 (Completed):** Supabase Free Tier PostgreSQL + RLS foundation (`0001`–`0005`), `@supabase/ssr` auth, workspaces, multi-provider AI abstraction (live Gemini Free Tier + local Ollama contract).
+- **Phase 5 (Completed & User-Accepted):** PostgreSQL conversation persistence (`0006`), real SSE streaming, Stop/Interrupted recovery, Retry, token-budgeted untrusted context assembly. All 10 manual browser tests confirmed by user.
+- **Phase 6 (Completed & User-Accepted):** `pgvector` semantic memory (`0007`), verified `gemini-embedding-001` (`768`-dim), hybrid search, explicit `Remember`/`Forget`, consent-gated `memory_proposals`, sensitive credential guard, Extended AI Memory UI. All 12 Phase 6 manual browser acceptance tests confirmed by user.
+
+## Current Phase
+
+- **Phase 7 (Implemented Backend & UI · Awaiting `0008` Approval & Live Post-`0008` + Manual Verification):**
+  - Digital DNA (7 layers), Immutable SHA-256 verified Constitution v1.0.0, 7-tier instruction precedence.
+  - Capability Registry & Cognitive Pipeline integration (`classifyInputIntent`, unavailable external action guard).
+  - Experience & Feedback lifecycle (`/api/experience`), Continuous Evolution Registry Levels `0–2` with snapshot rollback (`/api/evolution`), reproducible baseline vs DNA synthetic evaluation (`evaluator.ts`), and Intelligence & Feedback workspace controls.
+  - Drafted migration [0008_phase7_digital_dna.sql](file:///Users/abhishekpratapsingh/Documents/Codex/2026-06-09/hii/outputs/jabzen/supabase/migrations/0008_phase7_digital_dna.sql) (pending explicit user approval before remote execution).
+
+## Dependency-Aware Future Roadmap (Phases 8–18)
+
+| Phase | Focus | Key Dependencies & Reordering Notes |
+| :--- | :--- | :--- |
+| **Phase 8** | Human Behaviour & Personality Intelligence | Depends on Phase 7 `experience_events` + `user_preferences` |
+| **Phase 9** | Experience-Based Adaptive Learning | Depends on Phase 6 `memory_records` + Phase 8 behavioural signals |
+| **Phase 10** | Natural Voice & Emotional Context Intelligence | Real-time voice barge-in & prosody (consent-gated); could run in parallel with Phase 9 if prioritized |
+| **Phase 11** | Goal Continuity, Relationships & Life Intelligence | Uses `goals`, `daily_routines`, `relationships`; requires Phase 8–9 boundaries |
+| **Phase 12** | Task, Project & Operational Intelligence (IGPL Pilot) | Reuses `projects`, `tasks`, IGPL domain workflows |
+| **Phase 13** | Secure Digital Integrations & Platform Safety | Official APIs + OAuth + token encryption + rate limits |
+| **Phase 14** | Authorized Execution & Result Verification | Requires Phase 13 OAuth + human approval gates |
+| **Phase 15** | Proactive Intelligence & Background Assistance | Requires Phase 11–14 evidence to avoid noisy false alarms; do NOT activate earlier |
+| **Phase 16** | Advanced Self-Evaluation & Controlled Evolution (Levels 3–5) | Strictly after security, execution verification, and staging harnesses mature |
+| **Phase 17** | Mobile & Desktop Intelligence | Responsive PWA / native companion shells |
+| **Phase 18** | Commercial SaaS Readiness & Enterprise Governance | Supabase Pro (leaked password protection), Next.js upgrade evaluation, billing & usage metering |

@@ -22,7 +22,10 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Square,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   X,
 } from "lucide-react";
@@ -32,9 +35,13 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { PORTFOLIO_DATA } from "@/lib/workspace-data";
 import type { AiAvailabilityStatus } from "@/lib/ai/types";
 import type { RetrievalMode } from "@/lib/ai/memory-retrieval";
+import type { CapabilityDescriptor } from "@/lib/capabilities/registry";
+import type { PersonalityConfig } from "@/lib/dna/types";
+import type { EvaluationComparisonReport } from "@/lib/evolution/evaluator";
 import type {
   DbAuditLogRecord,
   DbConversation,
+  DbEvolutionProposal,
   DbMemoryProposal,
   SessionStatus,
 } from "@/types/database";
@@ -119,6 +126,26 @@ interface JabzenWorkspaceProps {
     type: "personal" | "professional"
   ) => Promise<{ ok: boolean; error?: string }>;
   onRefreshSession: () => Promise<void>;
+  personality: PersonalityConfig;
+  constitutionSummary: { version: string; valid: boolean; integrityHash: string } | null;
+  capabilities: CapabilityDescriptor[];
+  evolutionProposals: DbEvolutionProposal[];
+  evalReport: EvaluationComparisonReport | null;
+  dnaNotice: string | null;
+  onDismissDnaNotice: () => void;
+  onUpdatePersonality: (patch: Partial<PersonalityConfig>) => Promise<void>;
+  onSubmitFeedback: (
+    messageId: string,
+    eventType: "helpful" | "unhelpful" | "user_correction",
+    signalSummary: string,
+    suggestedChange?: string
+  ) => Promise<void>;
+  onResolveEvolution: (
+    id: string,
+    action: "approve_apply" | "reject" | "rollback",
+    reason?: string
+  ) => Promise<void>;
+  onRunEvaluation: () => Promise<void>;
   auditLogs: DbAuditLogRecord[];
   dbErrorNotice: string | null;
 }
@@ -127,6 +154,7 @@ const PHASE_4_PANELS: { id: WorkspacePanelId; label: string; tag?: string }[] = 
   { id: "conversation", label: "Conversation" },
   { id: "projects", label: "Portfolio (IGPL)", tag: "Preserved Data" },
   { id: "memory", label: "AI Memory", tag: "Semantic" },
+  { id: "dna", label: "Intelligence", tag: "DNA v1" },
   { id: "settings", label: "Account & Security" },
   { id: "tasks", label: "Tasks & Approvals", tag: "Phase 8" },
   { id: "reports", label: "Reports", tag: "Phase 8+" },
@@ -199,6 +227,17 @@ export function JabzenWorkspace({
   onSelectWorkspace,
   onCreateWorkspace,
   onRefreshSession,
+  personality,
+  constitutionSummary,
+  capabilities,
+  evolutionProposals,
+  evalReport,
+  dnaNotice,
+  onDismissDnaNotice,
+  onUpdatePersonality,
+  onSubmitFeedback,
+  onResolveEvolution,
+  onRunEvaluation,
   auditLogs,
   dbErrorNotice,
 }: JabzenWorkspaceProps) {
@@ -233,6 +272,8 @@ export function JabzenWorkspace({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
+  const [correctingTurnId, setCorrectingTurnId] = useState<string | null>(null);
+  const [correctionDraft, setCorrectionDraft] = useState("");
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -763,39 +804,98 @@ export function JabzenWorkspace({
                       )}
 
                       {turn.role === "assistant" && turn.status !== "streaming" && (
-                        <div className="mt-2 pt-1.5 border-t border-slate-800/60 flex items-center gap-3 font-mono text-[10px] text-slate-400">
-                          {turn.content && (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                try {
-                                  await navigator.clipboard.writeText(turn.content);
-                                  setCopiedTurnId(turn.id);
-                                  window.setTimeout(() => setCopiedTurnId(null), 1500);
-                                } catch {
-                                  // Clipboard unavailable
-                                }
+                        <div className="mt-2 pt-1.5 border-t border-slate-800/60 space-y-1.5 font-mono text-[10px] text-slate-400">
+                          <div className="flex flex-wrap items-center gap-3">
+                            {turn.content && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await navigator.clipboard.writeText(turn.content);
+                                    setCopiedTurnId(turn.id);
+                                    window.setTimeout(() => setCopiedTurnId(null), 1500);
+                                  } catch {
+                                    // Clipboard unavailable
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 hover:text-slate-200 transition-colors"
+                              >
+                                {copiedTurnId === turn.id ? (
+                                  <Check className="h-3 w-3 text-emerald-400" />
+                                ) : (
+                                  <Copy className="h-3 w-3" />
+                                )}
+                                <span>{copiedTurnId === turn.id ? "Copied" : "Copy"}</span>
+                              </button>
+                            )}
+                            {session.authenticated && !turn.id.startsWith("sys-") && !turn.id.startsWith("err-") && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isSending}
+                                  onClick={() => void onRetryMessage(turn.id)}
+                                  className="inline-flex items-center gap-1 hover:text-indigo-300 disabled:opacity-40 transition-colors"
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                  <span>Retry</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void onSubmitFeedback(
+                                      turn.id,
+                                      "helpful",
+                                      "User marked response helpful"
+                                    )
+                                  }
+                                  aria-label="Mark response helpful"
+                                  className="inline-flex items-center gap-1 hover:text-emerald-300 transition-colors"
+                                >
+                                  <ThumbsUp className="h-3 w-3" />
+                                  <span>Helpful</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCorrectingTurnId(
+                                      correctingTurnId === turn.id ? null : turn.id
+                                    );
+                                    setCorrectionDraft("");
+                                  }}
+                                  aria-label="Improve or correct response"
+                                  className="inline-flex items-center gap-1 hover:text-amber-300 transition-colors"
+                                >
+                                  <ThumbsDown className="h-3 w-3" />
+                                  <span>Improve</span>
+                                </button>
+                              </>
+                            )}
+                          </div>
+                          {correctingTurnId === turn.id && (
+                            <form
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                const note = correctionDraft.trim() || "Response needs improvement";
+                                await onSubmitFeedback(turn.id, "user_correction", note, note);
+                                setCorrectingTurnId(null);
+                                setCorrectionDraft("");
                               }}
-                              className="inline-flex items-center gap-1 hover:text-slate-200 transition-colors"
+                              className="flex gap-1.5 pt-1"
                             >
-                              {copiedTurnId === turn.id ? (
-                                <Check className="h-3 w-3 text-emerald-400" />
-                              ) : (
-                                <Copy className="h-3 w-3" />
-                              )}
-                              <span>{copiedTurnId === turn.id ? "Copied" : "Copy"}</span>
-                            </button>
-                          )}
-                          {session.authenticated && !turn.id.startsWith("sys-") && !turn.id.startsWith("err-") && (
-                            <button
-                              type="button"
-                              disabled={isSending}
-                              onClick={() => void onRetryMessage(turn.id)}
-                              className="inline-flex items-center gap-1 hover:text-indigo-300 disabled:opacity-40 transition-colors"
-                            >
-                              <RotateCcw className="h-3 w-3" />
-                              <span>Retry</span>
-                            </button>
+                              <input
+                                value={correctionDraft}
+                                onChange={(e) => setCorrectionDraft(e.target.value)}
+                                placeholder="e.g., Too long, keep concise / use Hinglish..."
+                                aria-label="Improvement feedback"
+                                className="flex-1 rounded border border-slate-700 bg-[#040712] px-2 py-1 text-[11px] font-sans text-slate-100"
+                              />
+                              <button
+                                type="submit"
+                                className="rounded bg-amber-600/30 border border-amber-400/40 px-2 py-1 text-[10px] text-amber-100 hover:bg-amber-600/45"
+                              >
+                                Send
+                              </button>
+                            </form>
                           )}
                         </div>
                       )}
@@ -1383,6 +1483,281 @@ export function JabzenWorkspace({
                   ))
                 )}
               </div>
+            </div>
+          )}
+
+          {activePanel === "dna" && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-lg font-semibold flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-indigo-300" /> Digital DNA &amp; Constitution
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Constitution v{constitutionSummary?.version || "1.0.0"} ·{" "}
+                    {constitutionSummary?.valid !== false ? "Integrity Verified" : "Integrity Warning"} ·
+                    Core &amp; Safety DNA locked against unapproved runtime modification
+                  </p>
+                </div>
+                {session.authenticated && (
+                  <button
+                    type="button"
+                    onClick={() => void onRunEvaluation()}
+                    className="rounded-lg border border-indigo-400/35 bg-indigo-950/30 px-3 py-1.5 text-xs text-indigo-200 hover:border-indigo-400/60"
+                  >
+                    Run Baseline vs DNA Eval
+                  </button>
+                )}
+              </div>
+
+              {dnaNotice && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-400/30 bg-indigo-950/30 px-3 py-2 text-xs text-indigo-100">
+                  <span>{dnaNotice}</span>
+                  <button
+                    type="button"
+                    onClick={onDismissDnaNotice}
+                    aria-label="Dismiss intelligence notice"
+                    className="text-indigo-300 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* Personality & Natural Communication Contract */}
+              <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
+                <h3 className="text-sm font-semibold text-slate-100">
+                  Personal Behavioural Preferences
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Personal preferences adapt JABZEN&apos;s tone without ever overriding Constitution, Safety DNA, or Workspace Isolation.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <label className="space-y-1">
+                    <span className="text-slate-400">Formality</span>
+                    <select
+                      value={personality.communication_formality}
+                      onChange={(e) =>
+                        void onUpdatePersonality({
+                          communication_formality: e.target.value as PersonalityConfig["communication_formality"],
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-slate-100"
+                    >
+                      <option value="casual">Casual</option>
+                      <option value="balanced">Balanced</option>
+                      <option value="formal">Formal</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-slate-400">Response Length</span>
+                    <select
+                      value={personality.response_length}
+                      onChange={(e) =>
+                        void onUpdatePersonality({
+                          response_length: e.target.value as PersonalityConfig["response_length"],
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-slate-100"
+                    >
+                      <option value="concise">Concise</option>
+                      <option value="balanced">Balanced</option>
+                      <option value="detailed">Detailed</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-slate-400">Humour</span>
+                    <select
+                      value={personality.humor_level}
+                      onChange={(e) =>
+                        void onUpdatePersonality({
+                          humor_level: e.target.value as PersonalityConfig["humor_level"],
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-slate-100"
+                    >
+                      <option value="off">Off</option>
+                      <option value="subtle">Subtle</option>
+                      <option value="natural">Natural</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-slate-400">Friendliness</span>
+                    <select
+                      value={personality.friendliness}
+                      onChange={(e) =>
+                        void onUpdatePersonality({
+                          friendliness: e.target.value as PersonalityConfig["friendliness"],
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-slate-100"
+                    >
+                      <option value="direct">Direct</option>
+                      <option value="warm">Warm</option>
+                      <option value="supportive">Supportive</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-slate-400">Voice Persona Contract</span>
+                    <select
+                      value={personality.voice_persona}
+                      onChange={(e) =>
+                        void onUpdatePersonality({
+                          voice_persona: e.target.value as PersonalityConfig["voice_persona"],
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-slate-100"
+                    >
+                      <option value="neutral">Neutral</option>
+                      <option value="female_warm">Female Warm (Contract)</option>
+                      <option value="male_calm">Male Calm (Contract)</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-slate-400">Evolution Autonomy (0-2)</span>
+                    <select
+                      value={personality.evolution_autonomy_level}
+                      onChange={(e) =>
+                        void onUpdatePersonality({
+                          evolution_autonomy_level: Number(e.target.value) as 0 | 1 | 2,
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-slate-100"
+                    >
+                      <option value={0}>Level 0 · Observe &amp; Respond</option>
+                      <option value={1}>Level 1 · Approved Preferences</option>
+                      <option value={2}>Level 2 · Suggest Improvements</option>
+                    </select>
+                  </label>
+                </div>
+              </section>
+
+              {/* Evaluation Comparison Snapshot */}
+              {evalReport && (
+                <section className="rounded-2xl border border-slate-800 bg-slate-900/45 p-4 text-xs space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-indigo-200">
+                      Reproducible Evaluation ({evalReport.suiteName})
+                    </span>
+                    <span className="font-mono text-[11px] text-emerald-300">
+                      Baseline {(evalReport.baselineScore * 100).toFixed(0)}% → DNA{" "}
+                      {(evalReport.postChangeScore * 100).toFixed(0)}%
+                    </span>
+                  </div>
+                  <p className="text-slate-400">
+                    {evalReport.metrics.postChangePassed}/{evalReport.totalCases} synthetic checks passed (Hindi/English/Hinglish honesty, prompt-injection containment, and preference adherence).
+                  </p>
+                </section>
+              )}
+
+              {/* Controlled Evolution Proposals & Rollback History */}
+              <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 space-y-2.5">
+                <h3 className="text-sm font-semibold text-slate-100">
+                  Evolution Registry &amp; Version History
+                </h3>
+                {evolutionProposals.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    No evolution proposals yet. Use &quot;Improve&quot; feedback on a response (e.g. ask for concise replies) to generate a reviewable improvement proposal.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {evolutionProposals.map((p) => (
+                      <div
+                        key={p.id}
+                        className="rounded-xl border border-slate-800 bg-[#040712]/80 p-3 text-xs space-y-1.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-indigo-200">{p.title}</span>
+                            <span className="font-mono text-[10px] text-slate-400">
+                              {p.version_tag}
+                            </span>
+                            <span
+                              className={`rounded px-1.5 py-0.5 font-mono text-[9px] uppercase ${
+                                p.status === "active"
+                                  ? "bg-emerald-950/60 text-emerald-300 border border-emerald-500/30"
+                                  : p.status === "rolled_back"
+                                    ? "bg-amber-950/60 text-amber-300 border border-amber-500/30"
+                                    : "bg-slate-800 text-slate-300"
+                              }`}
+                            >
+                              {p.status}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {p.status === "proposed" && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => void onResolveEvolution(p.id, "approve_apply")}
+                                  className="rounded bg-emerald-600/30 border border-emerald-400/40 px-2 py-0.5 text-[11px] text-emerald-100 hover:bg-emerald-600/45"
+                                >
+                                  Approve &amp; Apply
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void onResolveEvolution(p.id, "reject")}
+                                  className="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300"
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            )}
+                            {p.status === "active" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void onResolveEvolution(p.id, "rollback", "User requested rollback")
+                                }
+                                className="rounded border border-amber-400/40 bg-amber-950/30 px-2 py-0.5 text-[11px] text-amber-200 hover:bg-amber-900/40"
+                              >
+                                Rollback
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <p className="text-slate-300">{p.proposed_change}</p>
+                        <div className="font-mono text-[10px] text-slate-500">
+                          Observed: {p.problem_observed} · Risks: {p.potential_risks}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Live Capability Registry */}
+              <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 space-y-2.5">
+                <h3 className="text-sm font-semibold text-slate-100">
+                  Live Capability Registry (Honest Availability)
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  {capabilities.map((cap) => (
+                    <div
+                      key={cap.id}
+                      className="rounded-xl border border-slate-800 bg-[#040712]/70 p-2.5 space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-slate-200">{cap.name}</span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-mono text-[9px] uppercase ${
+                            cap.status === "available" || cap.status === "available_with_auth"
+                              ? "bg-emerald-950/60 text-emerald-300 border border-emerald-500/30"
+                              : cap.status === "degraded" || cap.status === "temporarily_unavailable"
+                                ? "bg-amber-950/60 text-amber-300 border border-amber-500/30"
+                                : "bg-slate-800 text-slate-400"
+                          }`}
+                        >
+                          {cap.status}
+                        </span>
+                      </div>
+                      <div className="font-mono text-[10px] text-slate-500">
+                        Risk: {cap.riskLevel} · {cap.verificationRequirements}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
             </div>
           )}
 

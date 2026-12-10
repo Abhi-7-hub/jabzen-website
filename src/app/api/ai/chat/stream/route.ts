@@ -272,6 +272,7 @@ export async function POST(request: Request) {
             memoriesBlock: ctx.memoriesBlock,
             memoryActionNote: memoryOutcome.systemFactNote,
             autonomyLevel: ctx.preferences.autonomy_level,
+            personality: ctx.preferences,
           }
         );
 
