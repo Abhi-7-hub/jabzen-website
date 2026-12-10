@@ -16,3 +16,6 @@ next-env.d.ts
 # OS & Logs
 .DS_Store
 *.log
+
+# Vercel local link metadata
+.vercel
