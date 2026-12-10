@@ -88,3 +88,10 @@ Defined cleanly in `src/lib/integrations/registry.ts` (all integrations remain m
 - **Digital DNA Constitution (`src/lib/dna/`):** Zod-validated, frozen 7-layer architecture (`Core`, `Cognitive`, `Behavioural`, `Personal`, `Adaptive`, `Evolution`, `Safety`) verified at runtime via SHA-256 digest (`verifyConstitutionIntegrity`) with strict 7-rank instruction precedence.
 - **Capability Registry & Cognitive Pipeline (`src/lib/capabilities/registry.ts`, `src/lib/ai/cognitive-pipeline.ts`):** Evaluates real availability across AI providers, embeddings, DB health, and planned OAuth integrations; injects honest limitation guards whenever unavailable external actions (e.g., Gmail/Instagram sends) are requested.
 - **Experience & Evolution Registry (`src/lib/evolution/`):** Structured `experience_events` with deduplication & credential blocking, feedback -> reviewable low-risk `evolution_proposals` (`Levels 0-2`), snapshot-backed `approve_apply` and `rollback`, and `runPhase7DeterministicEvaluation()` comparing Baseline vs Digital DNA at `₹0` extra LLM cost.
+
+---
+
+## 7. Production Hosting, Hostinger Audit & Staging Strategy
+
+- **Current Live Production (`₹0` extra cost):** Deployed on **Vercel Hobby** (`https://jabzen.com` / `https://www.jabzen.com`) paired with **Supabase Free Tier** (PostgreSQL + `pgvector` + Auth + RLS) and **Google Gemini Free Tier**.
+- **Hostinger Read-Only Audit (`hostinger_premium_v3`):** Completed 2026-12-10 and documented in [HOSTINGER_AUDIT_AND_DEPLOYMENT.md](file:///Users/abhishekpratapsingh/Documents/Codex/2026-06-09/hii/outputs/jabzen/docs/HOSTINGER_AUDIT_AND_DEPLOYMENT.md). Key findings: `1 CPU / 1 GB RAM / 80 NPROC` shared across `3/3` active websites, `120 s` Node.js HTTP timeout, no inbound WebSockets, no background daemons, MySQL-only DBs, and official Hostinger documentation gating managed Node.js Web Apps to Business/Cloud plans — making Vercel Hobby + Supabase Free the preferred zero-cost primary runtime while supporting an isolated `*.hostingersite.com` staging plan if approved.
