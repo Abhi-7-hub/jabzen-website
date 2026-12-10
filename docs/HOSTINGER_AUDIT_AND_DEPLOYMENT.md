@@ -142,3 +142,20 @@ Using the identical JABZEN Phase 7 commit on `dev/phase-7-digital-dna`, **Supaba
 | 9 | **Security & Infrastructure Limits** | Compare secret masking (`[SENSITIVE]` vs `********`), response headers (`HSTS`, `X-Frame-Options`, `CSP`), and `rate-limit.ts` in-process `Map` persistence (single long-lived Node process vs stateless serverless instances). |
 | 10 | **Long-Term Scalability & Cost** | Evaluate `₹0` Vercel Hobby vs Hostinger Premium (`₹5,388/yr` sunk) vs Business/VPS upgrade requirements for Phases 8–18 (WebSockets, background proactive workers, multi-tenant SaaS). |
 
+---
+
+## 10. Option 1 Execution Result & Verified Blocker (2026-12-10)
+
+Executed `hosting_websites_create` (`order_id: 1009327402`, omit `domain`, empty website) with user approval to test Option 1 at `₹0` additional cost without touching any existing website:
+
+- **Hostinger API Response:** `HTTP 422` — `"[Hosting:9999] Website limit reached"` (`correlation_id: fc7ef8a7763bb74045d5ecdbef8b4354`).
+- **Verified Account Integrity:** Subsequent `hosting_websites_list` confirmed all `3` existing websites (`jabzen.com`, `hotpink-beaver-301120.hostingersite.com`, `steelblue-wren-775149.hostingersite.com`) remain untouched (`total: 3`).
+- **Conclusion:**
+  1. `hostinger_premium_v3` enforces a strict **`3`-website limit**; creating a new isolated 4th `*.hostingersite.com` staging site at `₹0` is **not permitted** on this plan.
+  2. Consequently, the Hostinger Next.js 15 deployment and live Hostinger-vs-Vercel benchmark could **not** run without either repurposing/deleting an existing site or upgrading the plan (both disallowed without explicit approval).
+  3. **Vercel Hobby (`https://jabzen.com`) + Supabase Free + Gemini Free Tier** remains the active, verified `₹0` production stack (`9bfcfec`).
+
+### Remaining User Choices Before Proceeding
+- **Choice A (Recommended):** Skip Hostinger staging, keep **Vercel Hobby + Supabase Free** as live production for https://jabzen.com, and complete the manual desktop/mobile checklist in [MANUAL_BROWSER_TESTING.md](file:///Users/abhishekpratapsingh/Documents/Codex/2026-06-09/hii/outputs/jabzen/docs/MANUAL_BROWSER_TESTING.md) before approving Phase 8.
+- **Choice B (Optional Staging Only):** Explicitly approve replacing/deleting `steelblue-wren-775149.hostingersite.com` (the untouched default WordPress placeholder) to test whether `hostinger_premium_v3` accepts a Next.js 15 Node.js deploy (`hosting_deploy`) or also enforces a Business/Cloud plan upgrade gate.
+
