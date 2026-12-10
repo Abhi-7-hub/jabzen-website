@@ -141,3 +141,15 @@ test("Security headers, .htaccess exclusions, and .gitignore env exclusions rema
   const gitignore = readProjectFile(".gitignore");
   assert.match(gitignore, /\.env\.local/);
 });
+
+test("Workspace scope validation normalizes legacy mixed-case values and workspace switcher prevents silent desync", () => {
+  const phase4Validation = readProjectFile("src/lib/validation/phase4.ts");
+  assert.match(phase4Validation, /export const WorkspaceScopeSchema = z\.preprocess/);
+  assert.match(phase4Validation, /trim\(\)\.toLowerCase\(\)/);
+
+  const chatRoute = readProjectFile("src/app/api/ai/chat/route.ts");
+  assert.match(chatRoute, /WorkspaceScopeSchema/);
+
+  const universeSrc = readProjectFile("src/components/cosmos/JabzenUniverse.tsx");
+  assert.match(universeSrc, /No \$\{label\} workspace exists yet/);
+});

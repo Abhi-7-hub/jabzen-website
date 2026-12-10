@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { runAiCompletion } from "@/lib/ai/orchestrator";
 import { getVerifiedSession } from "@/lib/auth/session";
+import { WorkspaceScopeSchema } from "@/lib/validation/phase4";
 
 const ChatBodySchema = z.object({
   message: z.string().trim().min(1, "Message is required.").max(4000, "Message too long."),
-  scope: z.enum(["personal", "professional"]).optional().default("personal"),
+  scope: WorkspaceScopeSchema.optional().default("personal"),
   language: z.enum(["auto", "en", "hi", "hinglish"]).optional().default("auto"),
   history: z
     .array(

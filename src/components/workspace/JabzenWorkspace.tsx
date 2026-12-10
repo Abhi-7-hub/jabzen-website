@@ -486,12 +486,12 @@ export function JabzenWorkspace({
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="hidden sm:flex rounded-full border border-slate-800 bg-[#050814] p-0.5 text-[11px]">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex rounded-full border border-slate-800 bg-[#050814] p-0.5 text-[10px] sm:text-[11px]">
               <button
                 type="button"
                 onClick={() => setScope("personal")}
-                className={`rounded-full px-2.5 py-1 transition-colors ${
+                className={`rounded-full px-2 py-0.5 sm:px-2.5 sm:py-1 transition-colors ${
                   scope === "personal"
                     ? "bg-indigo-600/30 text-indigo-100"
                     : "text-slate-400 hover:text-slate-200"
@@ -502,7 +502,7 @@ export function JabzenWorkspace({
               <button
                 type="button"
                 onClick={() => setScope("professional")}
-                className={`rounded-full px-2.5 py-1 transition-colors ${
+                className={`rounded-full px-2 py-0.5 sm:px-2.5 sm:py-1 transition-colors ${
                   scope === "professional"
                     ? "bg-indigo-600/30 text-indigo-100"
                     : "text-slate-400 hover:text-slate-200"

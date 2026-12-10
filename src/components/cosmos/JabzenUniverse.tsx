@@ -183,6 +183,10 @@ export function JabzenUniverse() {
   const consentDialogRef = useRef<HTMLDialogElement | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
   const loadedWsRef = useRef<string | null>(null);
+  const activeWsIdRef = useRef<string | null>(activeWorkspaceId);
+  const scopeRef = useRef<WorkspaceScope>(scope);
+  activeWsIdRef.current = activeWorkspaceId;
+  scopeRef.current = scope;
 
   // Sync real network offline/online events to core state
   useEffect(() => {
@@ -222,20 +226,22 @@ export function JabzenUniverse() {
       setSession(sessionData);
 
       if (sessionData.authenticated && sessionData.workspaces.length > 0) {
-        setActiveWorkspaceId((prev) => {
-          if (prev && sessionData.workspaces.some((w) => w.id === prev)) return prev;
-          const preferred =
-            sessionData.workspaces.find((w) => w.type === scope) ||
-            sessionData.workspaces[0];
-          return preferred.id;
-        });
+        const currentMatch = activeWsIdRef.current
+          ? sessionData.workspaces.find((w) => w.id === activeWsIdRef.current)
+          : undefined;
+        const chosen =
+          currentMatch ||
+          sessionData.workspaces.find((w) => w.type === scopeRef.current) ||
+          sessionData.workspaces[0];
+        setActiveWorkspaceId(chosen.id);
+        setScope(chosen.type);
       } else {
         setActiveWorkspaceId(null);
       }
     } catch {
       setAiConfigured(false);
     }
-  }, [scope]);
+  }, []);
 
   // Check health and auth session when workspace opens
   useEffect(() => {
@@ -256,13 +262,25 @@ export function JabzenUniverse() {
 
   const handleScopeChange = useCallback(
     (nextScope: WorkspaceScope) => {
-      setScope(nextScope);
-      if (session.authenticated && session.workspaces.length > 0) {
+      if (session.authenticated) {
         const match = session.workspaces.find((w) => w.type === nextScope);
-        if (match && match.id !== activeWorkspaceId) {
-          selectWorkspaceCleanly(match.id, match.type);
+        if (!match) {
+          const label = nextScope === "professional" ? "Professional" : "Personal";
+          setDbErrorNotice(
+            `No ${label} workspace exists yet. Create a ${label} workspace below to keep ${label} data strictly isolated from Personal.`
+          );
+          setActivePanel("settings");
+          return;
         }
+        setDbErrorNotice(null);
+        if (match.id !== activeWorkspaceId) {
+          selectWorkspaceCleanly(match.id, match.type);
+        } else {
+          setScope(match.type);
+        }
+        return;
       }
+      setScope(nextScope);
     },
     [session.authenticated, session.workspaces, activeWorkspaceId, selectWorkspaceCleanly]
   );
@@ -1387,6 +1405,7 @@ export function JabzenUniverse() {
         ...prev,
         workspaces: [...prev.workspaces, json.workspace!],
       }));
+      setDbErrorNotice(null);
       selectWorkspaceCleanly(json.workspace.id, json.workspace.type);
     }
     return { ok: true };

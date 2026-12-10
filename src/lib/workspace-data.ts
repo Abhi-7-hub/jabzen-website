@@ -1,7 +1,10 @@
 import portfolioData from "@/data/portfolio-data.json";
 import type { MemoryRecord } from "@/types/workspace";
 
-export const PORTFOLIO_DATA = portfolioData;
+export const PORTFOLIO_DATA = {
+  featuredCaseStudy: portfolioData.featuredCaseStudy,
+  brandsAndCollaborations: portfolioData.brandsAndCollaborations,
+};
 
 export const INITIAL_MEMORIES: MemoryRecord[] = [
   {

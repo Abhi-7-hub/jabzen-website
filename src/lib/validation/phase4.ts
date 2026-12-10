@@ -2,13 +2,22 @@ import { z } from "zod";
 
 export const UuidSchema = z.string().uuid("Invalid UUID identifier.");
 
+/**
+ * Accepts canonical lowercase ("personal" | "professional") as well as legacy
+ * mixed-case values (e.g. "Personal" | "Professional") cleanly via normalization.
+ */
+export const WorkspaceScopeSchema = z.preprocess(
+  (value) => (typeof value === "string" ? value.trim().toLowerCase() : value),
+  z.enum(["personal", "professional"])
+);
+
 export const CreateWorkspaceSchema = z.object({
   name: z
     .string()
     .trim()
     .min(2, "Workspace name must be at least 2 characters.")
     .max(80, "Workspace name must be at most 80 characters."),
-  type: z.enum(["personal", "professional"]).default("professional"),
+  type: WorkspaceScopeSchema.default("professional"),
 });
 
 export const MemoryCategorySchema = z.enum([
