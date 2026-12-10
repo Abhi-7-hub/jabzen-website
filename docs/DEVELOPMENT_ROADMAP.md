@@ -9,11 +9,11 @@
 
 ## Current Phase
 
-- **Phase 7 (Implemented Backend & UI · Awaiting `0008` Approval & Live Post-`0008` + Manual Verification):**
+- **Phase 7 (Database & Backend Verified — Pending Manual Browser Acceptance):**
   - Digital DNA (7 layers), Immutable SHA-256 verified Constitution v1.0.0, 7-tier instruction precedence.
   - Capability Registry & Cognitive Pipeline integration (`classifyInputIntent`, unavailable external action guard).
   - Experience & Feedback lifecycle (`/api/experience`), Continuous Evolution Registry Levels `0–2` with snapshot rollback (`/api/evolution`), reproducible baseline vs DNA synthetic evaluation (`evaluator.ts`), and Intelligence & Feedback workspace controls.
-  - Drafted migration [0008_phase7_digital_dna.sql](file:///Users/abhishekpratapsingh/Documents/Codex/2026-06-09/hii/outputs/jabzen/supabase/migrations/0008_phase7_digital_dna.sql) (pending explicit user approval before remote execution).
+  - Supabase migration `0008_phase7_digital_dna.sql` applied (`20261210035734`, `0` DB Advisor security/performance warnings) and verified live (`npm run verify:phase7`, `npm run verify:rls`, `verify:phase5`, `verify:phase6`). Manual desktop/mobile acceptance checklist in [MANUAL_BROWSER_TESTING.md](file:///Users/abhishekpratapsingh/Documents/Codex/2026-06-09/hii/outputs/jabzen/docs/MANUAL_BROWSER_TESTING.md) awaits user verification.
 
 ## Dependency-Aware Future Roadmap (Phases 8–18)
 

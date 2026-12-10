@@ -52,10 +52,10 @@
 
 ---
 
-## 6. Phase 7 Digital DNA, Experience & Evolution Hardening (`0008` Draft)
+## 6. Phase 7 Digital DNA, Experience & Evolution Hardening (`0008` Applied `20261210035734`)
 
 - **Immutable Constitution Enforcement:** `JABZEN_CONSTITUTION` is deep-frozen in memory and verified via SHA-256 (`verifyConstitutionIntegrity()`). Both TypeScript policy validation (`validateEvolutionPatchPolicy`) and PostgreSQL `CHECK` constraints (`0008_phase7_digital_dna.sql`) reject patches touching `core_dna`, `safety_dna`, `permissions`, `disable_audit`, or `evolution_autonomy_level > 2`.
-- **Feedback & Proposal Isolation:** `public.experience_events`, `public.evolution_proposals`, and `public.evaluation_runs` enforce RLS (`user_id = (select auth.uid()) AND private.is_workspace_member(workspace_id)`), `authenticated`-only least-privilege grants, partial deduplication indexing, and credential scrubbing via `inspectSensitiveMemoryContent`.
+- **Feedback & Proposal Isolation & Advisors:** `public.experience_events`, `public.evolution_proposals`, and `public.evaluation_runs` enforce RLS (`user_id = (select auth.uid()) AND private.is_workspace_member(workspace_id)`), `authenticated`-only least-privilege grants, partial deduplication indexing, and credential scrubbing via `inspectSensitiveMemoryContent`. Post-`0008` Supabase Advisors show `0` DB schema/RLS/function findings (`23` public RLS-enabled tables, `0` missing FK index warnings).
 - **Supabase Advisor & Npm Audit Remediation Plan (Confirmed via Current Supabase Docs):**
   - `auth_leaked_password_protection`: Official Supabase Password Security documentation confirms HaveIBeenPwned leaked-password checking requires the **Supabase Pro Plan or above** (`$25/mo`). Under the approved ₹0 Phase 7 budget, this remains an accepted Free-Tier limitation mitigated by `minLength=8` enforcement + passwordless **Magic Link (OTP)** default login, scheduled for activation in **Phase 18 (Commercial SaaS Readiness)**.
   - `next@15.5.29` / bundled `postcss` (2 npm audit advisories — 1 moderate, 1 high): `npm audit fix --force` would force a breaking upgrade to `next@16.5.1`. Exploitability remains very low (PostCSS compiles build-time CSS only, never untrusted runtime CSS strings). Remediation is scheduled as a separate reviewed major Next.js 16 upgrade chore outside Phase 7.
