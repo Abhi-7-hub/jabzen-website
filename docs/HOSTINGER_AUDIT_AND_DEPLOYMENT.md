@@ -102,3 +102,43 @@ Do **not** execute without explicit user approval:
    - Run `JABZEN_TEST_BASE_URL=https://<staging>.hostingersite.com` with `verify:phase5`, `verify:phase6`, `verify:phase7`, and compare TTFB/TTFT/abort-flush reliability against Vercel Hobby (`https://jabzen.com`).
 5. **Rollback Guarantee:**
    - Live `jabzen.com` DNS (`A 216.198.79.1`, `www` CNAME), Hostinger email (`MX`), and Vercel production stay 100% untouched throughout.
+
+---
+
+## 8. Inspected `*.hostingersite.com` Temporary Domains & Zero-Overwrite Staging Options
+
+Read-only inspection of the `3` active websites on `u560346101` (`order_id: 1009327402`, `hostinger_premium_v3`) confirmed:
+
+| Domain | Status & Type | Inspected Contents | Safe to Overwrite? |
+| :--- | :--- | :--- | :--- |
+| `jabzen.com` | `main` (`other`), `1 MB` MySQL DB | Preserved static files (`main` `c05622b`); DNS points to Vercel | **No — Do Not Touch** |
+| `hotpink-beaver-301120.hostingersite.com` | `addon` (`wordpress`), `12 MB` DB, created `2026-05-21` | Live WordPress site (`HTTP 200`, `<title>Jabzen</title>`, `server: hcdn`) | **No — Active WordPress Site** |
+| `steelblue-wren-775149.hostingersite.com` | `addon` (`wordpress`), `8 MB` DB, created `2026-06-16` | Default WordPress install (`HTTP 200`, `<title>steelblue-wren-775149.hostingersite.com</title>`) | **Only with explicit user approval** |
+
+### Identified Staging Options (Awaiting Approval)
+1. **Option 1 — Create Brand-New Temporary `*.hostingersite.com` Website (Preferred, Zero Overwrite, ₹0):**
+   - Call `hosting_websites_create` (`order_id: 1009327402`, `type: "headless_empty"`, omit `domain` so Hostinger generates a new unused `*.hostingersite.com` subdomain).
+   - **Zero existing sites overwritten**, **zero DNS/email impact**.
+   - *Expected Risk:* `hostinger_premium_v3` plans often enforce a `3`-website cap (`3/3` currently used) and official Hostinger KB gates managed Node.js Web Apps to Business/Cloud plans — this single non-destructive test proves immediately whether a 4th slot + Next.js 15 Node.js deploy is allowed on your batch at `₹0`.
+2. **Option 2 — Repurpose `steelblue-wren-775149.hostingersite.com` (Fallback if `3/3` Cap Hit & Explicitly Approved):**
+   - If Option 1 returns a 3-website limit error and you confirm `steelblue-wren-775149.hostingersite.com` is an unused placeholder safe to replace, deploy `dev/phase-7-digital-dna` (`type: "nodejs"`, `appType: "next"`, `nodeVersion: 22`) there. Zero DNS or `jabzen.com` impact.
+
+---
+
+## 9. 10-Point Head-to-Head Staging Comparison Plan (Hostinger vs Vercel)
+
+Using the identical JABZEN Phase 7 commit on `dev/phase-7-digital-dna`, **Supabase Free** backend, and isolated temporary test users (`stgA-*@jabzen-test.local`, `stgB-*@jabzen-test.local`, deleted in `finally`), no `SUPABASE_SERVICE_ROLE_KEY` uploaded to either runtime:
+
+| # | Comparison Dimension | Measurement Protocol |
+| :--- | :--- | :--- |
+| 1 | **Homepage Loading Speed** | Measure cold & warm TTFB, HTML size, and chunk download timings via `curl -w` + browser DevTools (if attached). |
+| 2 | **AI Time to First Token (TTFT)** | Elapsed `ms` from `POST /api/ai/chat/stream` to first `event: delta` frame across cold & warm passes (`gemini-3.5-flash-lite`). |
+| 3 | **Total AI Response Latency** | Elapsed `ms` to stream completion (`event: done`) across identical English, Hindi, and Hinglish prompts. |
+| 4 | **Semantic Memory Retrieval Speed** | Elapsed `ms` for `POST /api/memories/search` (`gemini-embedding-001` query embedding + hybrid `pgvector` + FTS RPC). |
+| 5 | **Authentication & Session Persistence** | Verify `/api/auth/session`, PKCE `/auth/callback` redirect (staging origin added temporarily to Supabase Allowlist), reload persistence, and `/api/auth/signout` cookie clearing. |
+| 6 | **SSE Streaming Reliability** | Run `verify:phase5` including step 6 **Stop/abort persistence (`status = "interrupted"` within `400 ms`)** to compare Hostinger's persistent Node process against Vercel's serverless function freeze race and Hostinger's `120 s` HTTP timeout. |
+| 7 | **CPU & RAM Consumption** | Compare Vercel serverless execution behavior vs Hostinger `1 GB RAM / 1 CPU` container stability (`next build` memory usage, Node runtime logs, OOM risk). |
+| 8 | **Concurrent Request Handling** | Run bounded concurrency checks (`N = 3, 5, 10` parallel `/api/health` + `/api/auth/session` + SSR requests) to test `200` vs `503 Service Unavailable` under Hostinger's shared `80` NPROC (`40` entry processes) pool. |
+| 9 | **Security & Infrastructure Limits** | Compare secret masking (`[SENSITIVE]` vs `********`), response headers (`HSTS`, `X-Frame-Options`, `CSP`), and `rate-limit.ts` in-process `Map` persistence (single long-lived Node process vs stateless serverless instances). |
+| 10 | **Long-Term Scalability & Cost** | Evaluate `₹0` Vercel Hobby vs Hostinger Premium (`₹5,388/yr` sunk) vs Business/VPS upgrade requirements for Phases 8–18 (WebSockets, background proactive workers, multi-tenant SaaS). |
+
