@@ -9,11 +9,12 @@
 
 ## Current Phase
 
-- **Phase 7 (Database & Backend Verified — Pending Manual Browser Acceptance):**
+- **Phase 7 (Live Backend Verified on Vercel — Pending Manual Browser Acceptance & Credential Rotation):**
   - Digital DNA (7 layers), Immutable SHA-256 verified Constitution v1.0.0, 7-tier instruction precedence.
   - Capability Registry & Cognitive Pipeline integration (`classifyInputIntent`, unavailable external action guard).
   - Experience & Feedback lifecycle (`/api/experience`), Continuous Evolution Registry Levels `0–2` with snapshot rollback (`/api/evolution`), reproducible baseline vs DNA synthetic evaluation (`evaluator.ts`), and Intelligence & Feedback workspace controls.
-  - Supabase migration `0008_phase7_digital_dna.sql` applied (`20261210035734`, `0` DB Advisor security/performance warnings) and verified live (`npm run verify:phase7`, `npm run verify:rls`, `verify:phase5`, `verify:phase6`). Manual desktop/mobile acceptance checklist in [MANUAL_BROWSER_TESTING.md](file:///Users/abhishekpratapsingh/Documents/Codex/2026-06-09/hii/outputs/jabzen/docs/MANUAL_BROWSER_TESTING.md) awaits user verification.
+  - Production hosting finalized on **Vercel Hobby (`https://jabzen.com`, commit `9bfcfec`) + Supabase Free (`ap-south-1`, migration `0008` applied) + Gemini Free Tier** at `₹0` additional spend after Hostinger Premium (`hostinger_premium_v3`) read-only audit confirmed `3/3` website cap (`HTTP 422 [Hosting:9999]`) and shared runtime limits (`docs/HOSTINGER_AUDIT_AND_DEPLOYMENT.md`).
+  - Tracking ledger, blockers, technical decisions, performance baselines, and Codex integration rules maintained in [DEVELOPMENT_CONTROL_SYSTEM.md](DEVELOPMENT_CONTROL_SYSTEM.md). Manual desktop/mobile acceptance checklist in [MANUAL_BROWSER_TESTING.md](MANUAL_BROWSER_TESTING.md) awaits user verification before Phase 8.
 
 ## Dependency-Aware Future Roadmap (Phases 8–18)
 

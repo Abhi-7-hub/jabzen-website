@@ -40,6 +40,8 @@ Always consult these maintained specs before making architectural changes:
 - **Platform Safety & Governance:** [docs/PLATFORM_SAFETY_AND_GOVERNANCE.md](docs/PLATFORM_SAFETY_AND_GOVERNANCE.md)
 - **System Architecture:** [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md)
 - **Security Architecture & Advisories:** [docs/SECURITY_ARCHITECTURE.md](docs/SECURITY_ARCHITECTURE.md)
+- **Permanent Development Control System:** [docs/DEVELOPMENT_CONTROL_SYSTEM.md](docs/DEVELOPMENT_CONTROL_SYSTEM.md)
+- **Hostinger Audit & Compatibility Limitations:** [docs/HOSTINGER_AUDIT_AND_DEPLOYMENT.md](docs/HOSTINGER_AUDIT_AND_DEPLOYMENT.md)
 - **Roadmap (Phases 1–18):** [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md)
 - **Phase 7 Setup & Verification:** [docs/PHASE_7_SETUP_AND_VERIFICATION.md](docs/PHASE_7_SETUP_AND_VERIFICATION.md)
 - **Manual Acceptance Checklists:** [docs/MANUAL_BROWSER_TESTING.md](docs/MANUAL_BROWSER_TESTING.md)
@@ -49,7 +51,8 @@ Always consult these maintained specs before making architectural changes:
 ## 3. Current Repository State & Stack
 
 - **Framework:** Next.js `15.5.29` (App Router, TypeScript strict), React `19`, Tailwind CSS.
-- **Database & Auth:** Supabase PostgreSQL (`pgvector` `0.8+`, `HNSW`, `'simple'` `tsvector`) + `@supabase/ssr` cookie auth. Migrations applied in Supabase: `0001` through `0008` (`supabase/migrations/`).
+- **Hosting & Environment:** Vercel Hobby (`https://jabzen.com`, `https://www.jabzen.com`, `https://jabzen-ai.vercel.app`, `₹0/mo`) deployed from `dev/phase-7-digital-dna`. Hostinger `Premium Web Hosting` (`hostinger_premium_v3`) holds preserved `main` static files, `Starter Business Email` (`MX`), and `3/3` occupied website slots (`HTTP 422 [Hosting:9999] Website limit reached`) — keep Vercel + Supabase Free as primary runtime (see [docs/HOSTINGER_AUDIT_AND_DEPLOYMENT.md](docs/HOSTINGER_AUDIT_AND_DEPLOYMENT.md)).
+- **Database & Auth:** Supabase PostgreSQL Free Tier (`ap-south-1` Mumbai, Postgres `17.12`, `pgvector` `0.8+`, `HNSW`, `'simple'` `tsvector`) + `@supabase/ssr` cookie auth. Migrations applied in Supabase: `0001` through `0008` (`supabase/migrations/`).
 - **AI & Embeddings (Provider-Independent):**
   - Reasoning: Google Gemini Free Tier (`gemini-3.5-flash-lite`, failover-safe SSE), local Ollama adapter (`src/lib/ai/providers/ollama.ts`), OpenAI-compatible adapter.
   - Embeddings: `gemini-embedding-001` (`768`-dim L2-normalized), local Ollama adapter (strict `768`-dim check), `'simple'` PostgreSQL FTS lexical fallback.
@@ -73,13 +76,15 @@ Always consult these maintained specs before making architectural changes:
   npx eslint .
   npm run build
   ```
-- **Live Integration Suites (require configured `.env` secrets + running `npm run start` server):**
+- **Live Integration Suites (require configured `.env` secrets + running `npm run start` server or `JABZEN_TEST_BASE_URL`):**
   ```bash
   npm run verify:rls
   npm run verify:phase5
   npm run verify:phase6
   npm run verify:phase7
   ```
+- **Client Bundle Secret Check (verify after `npm run build`):**
+  Ensure `.next/static/` contains zero `sb_secret_`, `AIzaSy`, or `AQ.` tokens and `git ls-files ".env*"` outputs only `.env.example`.
 
 ### Required Codex Cloud Environment Variables / Secrets
 Configure in Codex Cloud Environment **Secrets** (never hardcode values in repo files):
@@ -102,7 +107,7 @@ Non-secret configuration variables (already templated in `.env.example`):
 
 ## 5. Rules for Autonomous Coding Agents (Codex Cloud / Antigravity)
 
-1. **No Unapproved Side Effects:** Never push to `main`, never deploy to Hostinger or cloud production, never apply new remote SQL migrations without explicit user sign-off, and never enable paid services/billing.
-2. **Respect Existing Code & Checklists:** Reuse helpers in `src/lib/auth/guards.ts`, `src/lib/ai/rate-limit.ts`, `src/lib/ai/embeddings/credential-guard.ts`, and `src/lib/dna/constitution.ts`.
-3. **Honest Reporting Only:** Distinguish automated/unit verification from live database E2E and interactive browser tests. Do not mark manual browser acceptance tests complete without verified browser execution.
-4. **Before Next Phase (Phase 8+):** Wait for explicit user confirmation that Phase 7 manual browser acceptance ([docs/MANUAL_BROWSER_TESTING.md](docs/MANUAL_BROWSER_TESTING.md)) is complete before starting Phase 8.
+1. **No Unapproved Side Effects:** Never push to `main`, never delete or overwrite existing Hostinger websites, never modify DNS/MX records, never deploy to cloud production without user approval, never apply new remote SQL migrations without explicit user sign-off, and never enable paid services/billing.
+2. **Respect Existing Code & Checklists:** Reuse helpers in `src/lib/auth/guards.ts`, `src/lib/ai/rate-limit.ts`, `src/lib/ai/embeddings/credential-guard.ts`, `src/lib/validation/phase4.ts` (`WorkspaceScopeSchema`), and `src/lib/dna/constitution.ts`. Track active status, blockers, and performance baselines in [docs/DEVELOPMENT_CONTROL_SYSTEM.md](docs/DEVELOPMENT_CONTROL_SYSTEM.md).
+3. **Honest Reporting Only:** Distinguish automated/unit verification from live database E2E and interactive browser tests. Do not mark manual browser acceptance tests or credential rotation complete without verified evidence.
+4. **Before Next Phase (Phase 8+):** Wait for explicit user confirmation that Phase 7 manual browser acceptance ([docs/MANUAL_BROWSER_TESTING.md](docs/MANUAL_BROWSER_TESTING.md)) is complete before starting Phase 8. Also ensure `SUPABASE_SERVICE_ROLE_KEY` / `GEMINI_API_KEY` rotation and `disable_signup: true` hardening are surfaced clearly until completed by the user.
