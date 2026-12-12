@@ -378,6 +378,7 @@ export function JabzenWorkspace({
         const { error } = await supabase.auth.signInWithOtp({
           email: authEmail.trim(),
           options: {
+            shouldCreateUser: false,
             emailRedirectTo: `${window.location.origin}/auth/callback`,
           },
         });

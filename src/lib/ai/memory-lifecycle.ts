@@ -587,7 +587,7 @@ export async function handleConversationalMemoryAction(input: {
           : `Saved to memory (${res.memory.embedding_status ?? "pending"}): "${res.memory.title}"`,
         memory: res.memory,
       },
-      systemFactNote: `<memory_action_result status="${action}" id="${res.memory.id}" category="${res.memory.category}" embedding_status="${res.memory.embedding_status ?? "pending"}">Database verified: this user-confirmed memory is now stored in the active workspace (${res.memory.title}).</memory_action_result>`,
+      systemFactNote: `<memory_action_result status="${action}" category="${res.memory.category}" embedding_status="${res.memory.embedding_status ?? "pending"}">Database verified: this user-confirmed memory is now stored in the active workspace.</memory_action_result>`,
     };
   }
 
@@ -654,7 +654,7 @@ export async function handleConversationalMemoryAction(input: {
         summary: `Deleted memory: "${top.title}"`,
         deletedId: deleted.id,
       },
-      systemFactNote: `<memory_action_result status="deleted" id="${deleted.id}" title="${top.title}">Verified deleted: memory "${top.title}" and its embedding were removed from long-term retrieval. Note clearly to the user that deleting a long-term memory does not delete the original conversation history.</memory_action_result>`,
+      systemFactNote: `<memory_action_result status="deleted">Verified deleted: the selected memory and its embedding were removed from long-term retrieval. Note clearly to the user that deleting a long-term memory does not delete the original conversation history.</memory_action_result>`,
     };
   }
 
@@ -717,6 +717,6 @@ export async function handleConversationalMemoryAction(input: {
       proposal: insertedProposal as DbMemoryProposal,
     },
     systemFactNote:
-      `<memory_action_result status="proposed" title="${insertedProposal.title}">A lightweight memory suggestion was queued for the user's explicit approval (not saved permanently yet). Only briefly mention they can approve it if natural, or stay focused on answering their message.</memory_action_result>`,
+      `<memory_action_result status="proposed">A lightweight memory suggestion was queued for the user's explicit approval (not saved permanently yet). Only briefly mention they can approve it if natural, or stay focused on answering their message.</memory_action_result>`,
   };
 }

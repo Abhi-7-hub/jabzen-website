@@ -19,7 +19,9 @@ export function estimateTokens(text: string): number {
 function sanitizeUntrustedText(raw: string): string {
   return raw
     .replace(/<\/?retrieved_workspace_memories[^>]*>/gi, "[redacted-tag]")
-    .replace(/<\/?system[^>]*>/gi, "[redacted-tag]")
+    .replace(/<\/?(?:system|verified_session_identity|memory_action_result)[^>]*>/gi, "[redacted-tag]")
+    .replace(/[<>"]/g, " ")
+    .replace(/[\r\n]+/g, " ")
     .trim();
 }
 

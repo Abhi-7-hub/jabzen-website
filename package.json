@@ -16,7 +16,8 @@
     "verify:phase5": "node scripts/verify-phase5-e2e.mjs",
     "verify:phase6": "node scripts/verify-phase6-e2e.mjs",
     "verify:phase7": "node scripts/verify-phase7-e2e.mjs",
-    "test:corrective": "tsx --test tests/corrective*.mjs"
+    "test:corrective": "tsx --test tests/corrective*.mjs",
+    "verify:gemini": "tsx scripts/verify-gemini.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -42,5 +43,10 @@
     "tailwindcss": "^3.4.17",
     "tsx": "4.23.15",
     "typescript": "^5.7.3"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.34"
+    }
   }
 }

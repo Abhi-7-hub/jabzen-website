@@ -2,38 +2,42 @@ import { NextResponse } from "next/server";
 import { getEmbeddingConfigStatus } from "@/lib/ai/embeddings";
 import { getActiveAiAvailability } from "@/lib/ai/orchestrator";
 import { verifyConstitutionIntegrity } from "@/lib/dna/constitution";
-import { getVerifiedSession } from "@/lib/auth/session";
+
 import { getSystemConfigStatus } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function GET() {
   const config = getSystemConfigStatus();
-  const [session, aiAvailability] = await Promise.all([
-    getVerifiedSession(),
-    getActiveAiAvailability(),
-  ]);
+  const availability = getActiveAiAvailability();
+  let authenticated = false;
 
   let databaseSchemaReady: boolean | null = null;
   if (config.supabaseConfigured) {
     try {
       const supabase = await createSupabaseServerClient();
       if (supabase) {
-        const { error } = await supabase.from("workspaces").select("id", { head: true }).limit(1);
-        databaseSchemaReady = !error || !["PGRST205", "42P01"].includes(error.code ?? "");
+        const [identity, schema] = await Promise.all([
+          supabase.auth.getUser(),
+          supabase.from("workspaces").select("id").limit(0),
+        ]);
+        authenticated = Boolean(identity.data.user && !identity.error);
+        // Anonymous table access is deliberately denied by migration 0004.
+        databaseSchemaReady = !schema.error || (!authenticated && schema.error.code === "42501");
       }
     } catch {
       databaseSchemaReady = false;
     }
   }
 
+  const aiAvailability = await availability;
   return NextResponse.json({
     product: "JABZEN AI",
     phase: "Phase 7 Digital DNA",
-    status: "ok",
+    status: databaseSchemaReady === false ? "degraded" : "ok",
     connections: {
       supabase: config.supabaseConfigured ? "configured" : "not_configured",
       databaseSchemaReady,
-      authenticated: session.authenticated,
+      authenticated,
       aiProviderConfigured: config.anyAiConfigured,
       aiProviderStatus: aiAvailability.status,
       aiActiveProvider: aiAvailability.provider ?? null,
@@ -44,5 +48,5 @@ export async function GET() {
       embedding: getEmbeddingConfigStatus(),
       constitution: verifyConstitutionIntegrity(),
     },
-  });
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }

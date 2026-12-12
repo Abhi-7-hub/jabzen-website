@@ -54,6 +54,9 @@ export async function POST(request: Request) {
 
   // Security gate: when Supabase Auth is configured, require a signed-in user so
   // unauthenticated callers cannot drain the owner's server-side AI API quota.
+  if (!session.supabaseConfigured && process.env.VERCEL_ENV === "production") {
+    return NextResponse.json({ error: "Authentication unavailable." }, { status: 503 });
+  }
   if (session.supabaseConfigured && !session.authenticated) {
     return NextResponse.json(
       {

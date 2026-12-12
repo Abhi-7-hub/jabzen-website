@@ -81,6 +81,9 @@ export function recordAiAvailabilitySignal(result: AiOrchestrationResult): void 
   }
 }
 
+// Concurrent health checks share a model probe within this server instance.
+const probes = new Map<AiProviderAdapter, Promise<AiAvailabilityReport>>();
+
 export async function getActiveAiAvailability(): Promise<AiAvailabilityReport> {
   const adapter = selectActiveAdapter();
   if (!adapter) {
@@ -96,8 +99,15 @@ export async function getActiveAiAvailability(): Promise<AiAvailabilityReport> {
   }
 
   if (adapter.checkAvailability) {
-    cachedAvailability = await adapter.checkAvailability(3500);
-    return cachedAvailability;
+    const pending = probes.get(adapter);
+    if (pending) return pending;
+    const previous = cachedAvailability;
+    const probe = adapter.checkAvailability(3500).then((report) => {
+      if (cachedAvailability === previous) cachedAvailability = report;
+      return cachedAvailability?.provider === adapter.id ? cachedAvailability : report;
+    }).finally(() => probes.delete(adapter));
+    probes.set(adapter, probe);
+    return probe;
   }
 
   const env = getServerEnv();

@@ -7,7 +7,7 @@ export async function middleware(request: NextRequest) {
   const url = env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  if (!url || !anonKey) {
+  if (!url || !anonKey || request.cookies.getAll().length === 0) {
     return NextResponse.next({ request });
   }
 
