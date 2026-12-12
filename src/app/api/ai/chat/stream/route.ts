@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { assembleAuthorizedContext } from "@/lib/ai/context-builder";
 import { handleConversationalMemoryAction } from "@/lib/ai/memory-lifecycle";
 import {
@@ -175,13 +175,22 @@ export async function POST(request: Request) {
     }
   }
 
-  // Update conversation timestamp cleanly
-  await auth.supabase
-    .from("conversations")
-    .update({ updated_at: new Date().toISOString() })
-    .eq("id", conversationId)
-    .eq("workspace_id", workspaceId)
-    .eq("user_id", auth.user.id);
+  const backgroundTasks: Promise<unknown>[] = [];
+  const scheduleBackgroundTask = (task: Promise<unknown>) => {
+    backgroundTasks.push(task.catch(() => undefined));
+  };
+
+  // Update conversation timestamp asynchronously without blocking stream startup
+  scheduleBackgroundTask(
+    Promise.resolve(
+      auth.supabase
+        .from("conversations")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("id", conversationId)
+        .eq("workspace_id", workspaceId)
+        .eq("user_id", auth.user.id)
+    )
+  );
 
   // Execute explicit remember/forget or lightweight proposal detection before context assembly
   const memoryOutcome = retryAssistantMessageId
@@ -202,11 +211,17 @@ export async function POST(request: Request) {
     conversationId,
     excludeMessageIds: excludeIds,
     currentQuery: message,
+    scheduleBackgroundTask,
   });
 
   const abortController = new AbortController();
   const onRequestAbort = () => abortController.abort();
   request.signal.addEventListener("abort", onRequestAbort, { once: true });
+
+  let resolveStreamWork!: () => void;
+  const streamWorkPromise = new Promise<void>((resolve) => {
+    resolveStreamWork = resolve;
+  });
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -385,15 +400,50 @@ export async function POST(request: Request) {
             })
           );
         }
+      } catch {
+        const partialText = accumulated.trim();
+        const fallbackStatus = partialText ? "interrupted" : "error";
+        if (assistantMessageId) {
+          await updateConversationMessageSafe(auth.supabase, {
+            id: assistantMessageId,
+            conversationId,
+            workspaceId,
+            userId: auth.user.id,
+            content: partialText,
+            status: fallbackStatus,
+            metadata: { errorCode: "stream_exception" },
+          });
+        }
+        safeEnqueue(
+          sseFrame("error", {
+            conversationId,
+            messageId: assistantMessageId,
+            status: 500,
+            code: "stream_exception",
+            message: "Unexpected interruption during AI streaming.",
+            retryable: true,
+            partialSaved: Boolean(partialText),
+          })
+        );
       } finally {
         request.signal.removeEventListener("abort", onRequestAbort);
         safeClose();
+        resolveStreamWork();
       }
     },
     cancel() {
       abortController.abort();
     },
   });
+
+  // Ensure Vercel/serverless waits for aborted partial-response persistence & deferred DB tracking before teardown.
+  try {
+    after(async () => {
+      await Promise.allSettled([streamWorkPromise, ...backgroundTasks]);
+    });
+  } catch {
+    // Non-Next test harness fallback: tasks settle asynchronously on microtask/event loop
+  }
 
   return new Response(stream, {
     headers: {

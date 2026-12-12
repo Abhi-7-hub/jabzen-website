@@ -124,3 +124,38 @@ export async function recordAuditEvent(
     // Non-blocking until schema migrations are applied; RLS guarantees only own user inserts succeed.
   }
 }
+
+/**
+ * Resolves learning consent scoped cleanly to the active workspace first,
+ * falling back to global user-level consent (workspace_id IS NULL), and defaulting
+ * to proposal-only opt-in (true) when no explicit consent record exists yet.
+ */
+export async function resolveLearningConsent(
+  supabase: SupabaseClient,
+  input: {
+    userId: string;
+    workspaceId: string;
+    scopes: string[];
+  }
+): Promise<boolean> {
+  const { data: rows } = await supabase
+    .from("consent_records")
+    .select("workspace_id, granted, consent_scope, created_at")
+    .eq("user_id", input.userId)
+    .in("consent_scope", input.scopes)
+    .or(`workspace_id.eq.${input.workspaceId},workspace_id.is.null`)
+    .order("created_at", { ascending: false })
+    .limit(10);
+
+  if (!rows || rows.length === 0) {
+    return true;
+  }
+
+  const workspaceSpecific = rows.find((r) => r.workspace_id === input.workspaceId);
+  if (workspaceSpecific) {
+    return Boolean(workspaceSpecific.granted);
+  }
+
+  const globalFallback = rows.find((r) => r.workspace_id === null);
+  return globalFallback ? Boolean(globalFallback.granted) : true;
+}

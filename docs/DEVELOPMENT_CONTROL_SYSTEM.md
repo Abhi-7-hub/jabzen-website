@@ -1,8 +1,8 @@
 # JABZEN AI — Permanent Development Control System
 
-**Last Updated:** 2026-12-10  
+**Last Updated:** 2026-12-12  
 **Primary Development Agent:** **Antigravity** *(OpenAI Codex Cloud integration postponed per owner instruction)*  
-**Current Branch:** `dev/phase-7-digital-dna` (live production deploy commit `9bfcfec`; Phase 7 truncation/drafting/identity fixes awaiting redeploy approval; `main` untouched at `c05622b`)  
+**Current Branch:** `dev/phase-7-stabilization` *(branched from `dev/phase-7-digital-dna` `a25ab75` for P1/P2 stabilization without conflicting with future `codex/phase-7-audit`; live production deploy remains at `9bfcfec`; `main` untouched at `c05622b`)*  
 **Master Product Identity:** **JABZEN — Human-Centric Continuously Evolving Intelligence** (`Born with a purpose. Built to evolve.`)  
 **Budget & Billing Policy:** Strict **₹0 additional spend** (`Vercel Hobby` + `Supabase Free` + `Gemini Free Tier`). Zero paid upgrades, zero billing activation, zero Hostinger site deletions or DNS changes without explicit owner sign-off.
 
@@ -16,7 +16,7 @@
 | **4** | Supabase Free PostgreSQL + RLS (`0001`–`0005`), `@supabase/ssr` auth, Personal/Professional workspaces, provider-independent AI adapters | **Completed** | `test:security` (`8/8`), `verify:rls` |
 | **5** | Persistent conversations (`0006`), real SSE streaming, Stop/Retry, deduplication, untrusted context fencing | **Completed (Live Serverless Caveat)** | `test:phase5` (`5/5`), local `verify:phase5` (`7/7` pass), 10 manual tests user-accepted; *note: Vercel live abort-flush check (`step 6` `400 ms` wait) lagged under serverless* |
 | **6** | `pgvector` semantic memory (`0007`), `gemini-embedding-001` (`768`-dim), hybrid search, Remember/Forget, consent proposals, credential guard | **Completed & Live Verified** | `test:phase6` (`5/5`), live `verify:phase6` (`PASS`), 12 manual tests user-accepted |
-| **7** | Digital DNA (7 layers), Constitution `v1.0.0` (`SHA-256`), Creator Lineage + `<verified_session_identity>`, Complete Email Drafting (`4096` tokens / `512` thinkingBudget / EOF SSE flush), Evolution (`0–2`) | **NOT Fully Accepted — Fixes Verified Locally, Pending Prod Redeploy & Re-Test** | `test:phase7` (`6/6`); local verification resolved truncation (`1255` chars `truncated:false`), email drafting, Gmail honesty, Hinglish creator identity (`2667 ms` TTFT) & anti-spoofing; awaiting prod redeploy + user manual acceptance |
+| **7** | Digital DNA (7 layers), Constitution `v1.0.0` (`SHA-256`), Creator Lineage + `<verified_session_identity>`, Complete Email Drafting (`4096` tokens / `512` thinkingBudget / EOF SSE flush), Evolution (`0–2`), Phase 7 P1/P2 Stabilization (`dev/phase-7-stabilization`) | **NOT Fully Accepted — Stabilization Fixes Verified Locally, Pending Prod Redeploy & Re-Test** | `test:security` (`8/8`), `test:phase5` (`5/5`), `test:phase6` (`5/5`), `test:phase7` (`7/7`), `typecheck` / `lint` (`0` errors), local `verify:rls`, `verify:phase5`–`7` (`PASS`), local stabilization bench (`1,951 ms` greeting TTFT, `1,666 ms` draft TTFT, `truncated:false`); awaiting prod redeploy + user manual acceptance |
 | **8–18** | Human Behaviour Engine (`Phase 8`) through Commercial SaaS (`Phase 18`) | **Blocked Until Phase 7 Gate Approved** | See [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) |
 
 ---
@@ -44,12 +44,12 @@ Inspected read-only via Hostinger MCP on account `u560346101` (`order_id: 100932
 
 | Priority | Item | Owner | Status / Impact |
 | :--- | :--- | :--- | :--- |
-| **P0** | **Deploy Phase 7 Truncation / Email Draft / Creator Identity Fixes** | Assistant (after user approval) | Fixes committed locally (`dev/phase-7-digital-dna`) and verified on local build (`localhost:3005`); awaiting user approval to redeploy to `https://jabzen.com`. |
+| **P0** | **Deploy Phase 7 + Stabilization Fixes** | Assistant (after user approval) | Fixes committed on `dev/phase-7-stabilization` (`env`, `middleware`, `stream after()`, greeting embedding skip, workspace consent, rollback guards) and verified on local production build (`127.0.0.1:3011`); awaiting user approval to redeploy to `https://jabzen.com`. |
 | **P0** | **Manual Desktop & Mobile Browser Re-Verification** ([MANUAL_BROWSER_TESTING.md](MANUAL_BROWSER_TESTING.md)) | User | Pending after Phase 7 fix redeploy (`PHASE 7 NOT ACCEPTED YET`): re-verify full responses, complete email drafts, creator recognition, Hinglish, mobile (`<= 390px`), and Safari cache. Required before Phase 8. |
-| **P0** | **Rotate Exposed Keys & Set Immutable Creator UUID** (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `JABZEN_CREATOR_USER_ID`) | User + Assistant sync | `.env.local` hashes (`71e4fadb`, `b583c4c9`) still pre-rotation; `JABZEN_CREATOR_USER_ID` slot added on line 33. Generate new keys in Supabase/Google AI Studio, copy personal owner UID from Supabase Users, save all 3 in `.env.local`, then trigger Vercel env sync + redeploy. |
+| **P0** | **Rotate Exposed Keys & Set Immutable Creator UUID** (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `JABZEN_CREATOR_USER_ID`) | User + Assistant sync | Pre-rotation keys in `.env.local` and Vercel must be rotated; generate new keys in Supabase/Google AI Studio, copy personal owner UID from Supabase Users, save all 3 in `.env.local`, then approve Vercel env sync + redeploy. |
 | **P1** | **Disable Public Supabase Signups (`disable_signup: false`)** | User | Live Supabase Auth currently allows public signups. Toggle **Allow new users to sign up** to OFF after verifying owner sign-in on `https://jabzen.com` to protect free-tier quota. |
-| **P2** | **Vercel Serverless SSE Abort Flush Timing** | Phase 8 / Infra | `verify:phase5` step 6 (`abortAfterDeltas: 1` + `400 ms` poll) returned `status="streaming"` on Vercel serverless vs passing on local Node (`localhost:3000`). Candidate for Next.js `after()` / explicit stream cancel flush. |
-| **P3** | **Deferred Dependency / Pro-Tier Advisories** | Backlog / Phase 18 | `auth_leaked_password_protection` (Supabase Pro+ required); `next@15.5.29` PostCSS build-only audit advisories (deferred Next.js 16 major upgrade chore); in-memory `rate-limit.ts` per serverless instance limitation. |
+| **P2** | **Verify Vercel Serverless SSE Abort Flush on Prod** | Assistant (post-redeploy) | Implemented Next.js `after()` flush & exception catch in `stream/route.ts` (`verify:phase5` step 6 passed locally: `status="interrupted"`, `length=19`); requires live Vercel verification after redeploy approval. |
+| **P3** | **Deferred Dependency / Pro-Tier Advisories** | Backlog / Phase 18 | `auth_leaked_password_protection` (Supabase Pro+ required); `next@15.5.29` PostCSS build-only audit advisories (deferred Next.js 16 major upgrade chore); in-process `rate-limit.ts` per serverless instance limitation (bucket pruning added). |
 
 ---
 
@@ -65,12 +65,17 @@ Inspected read-only via Hostinger MCP on account `u560346101` (`order_id: 100932
    - `registry.ts` / `cognitive-pipeline.ts`: Separated in-chat text drafting (`writing_or_drafting`) from Gmail send/inbox integrations (`integration_gmail`), preserving honest refusal of Gmail sends while guaranteeing complete email drafts.
    - `constitution.ts` / `cognitive-pipeline.ts` / `stream/route.ts`: Added creator provenance (`Abhishek Pratap Singh`) to Core DNA and server-only immutable owner UUID verification (`JABZEN_CREATOR_USER_ID` checked via `crypto.timingSafeEqual`, transmitting zero email/UUID/displayName PII to external AI providers); enforced `status = "interrupted"` whenever `truncated === true` or `finishReason === "MAX_TOKENS"` so truncated replies are never saved or emitted as `completed`.
 7. **Primary Agent Policy:** Continue active development with **Antigravity**; OpenAI Codex Cloud integration is postponed until Phase 7 acceptance and future owner directive.
+8. **Phase 7 Stabilization Hardening (`2026-12-12`, branch `dev/phase-7-stabilization`):**
+   - `env.ts`: Replaced all-or-nothing Zod failure fallback with per-field `parseServerEnv` sanitization so one malformed optional variable never discards valid Supabase/AI credentials.
+   - `middleware.ts` / `context-builder.ts` / `memory-retrieval.ts` / `stream/route.ts` / `gemini.ts`: Excluded `/api/` from middleware auth refresh (eliminating double `supabase.auth.getUser()` network round-trips), skipped external embedding calls on `casual_greeting` turns, moved `conversations.updated_at` and `mark_memories_retrieved` off the critical pre-stream path via Next.js `after()`, capped Gemini pre-header connect timeout (`22 s`) so fallback models keep budget within `maxDuration = 60`, and guaranteed interrupted/error DB persistence on SSE disconnect/abort/crash via `after()`.
+   - `guards.ts` / `memory-lifecycle.ts` / `experience.ts` / `memories/route.ts` / `JabzenUniverse.tsx`: Scoped `memory_learning` and `evolution_learning` consent resolution cleanly to active `workspace_id` before global fallback, guarded imperative task reminders (`"Remember to <verb>"`) against saving as durable `confirmed_fact` memories, escaped `LIKE` wildcards in proposal dedup, and moved `GET /api/memories?q=` filtering to PostgreSQL (`title`/`content` `.or(...)`).
+   - `evolution/registry.ts` / `rate-limit.ts` / `auth/callback/route.ts` / `workspaces/route.ts`: Enforced strict status transitions (`409` on invalid approve/reject/rollback), guaranteed preference default restoration when `previous_snapshot` is empty, added bucket pruning in `rate-limit.ts`, and surfaced OAuth callback/membership fallback errors.
 
 ---
 
-## 5. Measured Performance Standards & Production Baseline (`2026-12-10`)
+## 5. Measured Performance Standards & Production Baseline (`2026-12-10` Live / `2026-12-12` Local Stabilization)
 
-Verified on live `https://jabzen.com` (commit `9bfcfec`):
+Verified on live `https://jabzen.com` (`9bfcfec`, `2026-12-10`) and local production build `http://127.0.0.1:3011` (`dev/phase-7-stabilization`, `2026-12-12`):
 
 | Metric | Observed Measurement | Target Standard (Free-Tier Baseline) |
 | :--- | :--- | :--- |
@@ -78,9 +83,9 @@ Verified on live `https://jabzen.com` (commit `9bfcfec`):
 | **Bounded Concurrency (`N=5`)** | `5/5` HTTP `200` in `2,274 ms` (`/`, `/api/health`) | `100%` HTTP `200`, zero `503` |
 | **Memory Create + Embed (`gemini-embedding-001`)** | `5,635 ms` (`status: indexed`, `768`-dim) | `< 8.0 s` incl. external Gemini embed |
 | **Hybrid Memory Retrieval (`/api/memories/search`)** | `2,125 ms` warm (`6,768 ms` cold, `1` hit) | `< 3.0 s` warm / `< 8.0 s` cold |
-| **AI Stream TTFT (`gemini-3.5-flash-lite`)** | `2,667–3,951 ms` locally post-fix (`1,975 ms` direct API with `thinkingBudget: 512`); pre-fix Vercel cold `8,033 ms` / warm `5,652 ms` | `< 3.5 s` warm TTFT |
-| **AI Total Stream Latency (full email / multi-turn)** | `12,142 ms` (`1,255` chars complete email draft, `truncated: false`); `3,286–8,140 ms` Hinglish turns | `< 12.0 s` standard turn, zero mid-sentence truncation |
-| **Security & Regression Baseline** | `test:security` `8/8`, `phase5–6` `5/5` each, `phase7` `6/6`, `tsc` / `eslint` `0` errors, `0` secrets in `.next/static` | `100%` pass on every commit |
+| **AI Stream TTFT (`gemini-3.5-flash-lite`)** | `1,666–1,951 ms` locally on `dev/phase-7-stabilization` (`2,667–3,951 ms` pre-stabilization local; pre-fix Vercel cold `8,033 ms` / warm `5,652 ms`) | `< 3.5 s` warm TTFT |
+| **AI Total Stream Latency (full email / multi-turn)** | `2,439 ms` (`561` chars email draft, `truncated: false`) & `2,182 ms` casual greeting on `dev/phase-7-stabilization` | `< 12.0 s` standard turn, zero mid-sentence truncation |
+| **Security & Regression Baseline** | `test:security` `8/8`, `phase5–6` `5/5` each, `phase7` `7/7`, `tsc` / `eslint` `0` errors, `verify:rls` + `verify:phase5–7` `PASS`, `0` secrets in `.next/static` | `100%` pass on every commit |
 
 ---
 

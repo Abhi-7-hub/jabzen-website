@@ -7,12 +7,18 @@ export async function GET(request: Request) {
   const code = searchParams.get("code");
   const safeNext = safeRedirectPath(searchParams.get("next"));
 
+  let redirectTarget = `${origin}${safeNext}`;
   if (code) {
     const supabase = await createSupabaseServerClient();
     if (supabase) {
-      await supabase.auth.exchangeCodeForSession(code);
+      const { error } = await supabase.auth.exchangeCodeForSession(code);
+      if (error) {
+        const errUrl = new URL(redirectTarget);
+        errUrl.searchParams.set("authError", "callback_failed");
+        redirectTarget = errUrl.toString();
+      }
     }
   }
 
-  return NextResponse.redirect(`${origin}${safeNext}`);
+  return NextResponse.redirect(redirectTarget);
 }

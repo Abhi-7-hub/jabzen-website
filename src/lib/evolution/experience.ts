@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { inspectSensitiveMemoryContent } from "@/lib/ai/embeddings/credential-guard";
 import { validateEvolutionPatchPolicy } from "@/lib/dna/constitution";
-import { recordAuditEvent } from "@/lib/auth/guards";
+import { recordAuditEvent, resolveLearningConsent } from "@/lib/auth/guards";
 import type {
   DbEvolutionProposal,
   DbExperienceEvent,
@@ -105,16 +105,11 @@ export async function recordExperienceEvent(input: {
     };
   }
 
-  const { data: consentRow } = await input.supabase
-    .from("consent_records")
-    .select("granted")
-    .eq("user_id", input.userId)
-    .in("consent_scope", ["memory_learning", "evolution_learning"])
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const consentGranted = consentRow ? Boolean(consentRow.granted) : true;
+  const consentGranted = await resolveLearningConsent(input.supabase, {
+    userId: input.userId,
+    workspaceId: input.workspaceId,
+    scopes: ["evolution_learning", "memory_learning"],
+  });
   const computedDedupKey =
     input.dedupKey ||
     (input.messageId ? `msg:${input.messageId}:${input.eventType}` : null);

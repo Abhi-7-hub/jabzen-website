@@ -87,7 +87,7 @@ Defined cleanly in `src/lib/integrations/registry.ts` (all integrations remain m
 
 - **Digital DNA Constitution (`src/lib/dna/`):** Zod-validated, frozen 7-layer architecture (`Core`, `Cognitive`, `Behavioural`, `Personal`, `Adaptive`, `Evolution`, `Safety`) verified at runtime via SHA-256 digest (`verifyConstitutionIntegrity`) with strict 7-rank instruction precedence.
 - **Capability Registry & Cognitive Pipeline (`src/lib/capabilities/registry.ts`, `src/lib/ai/cognitive-pipeline.ts`):** Evaluates real availability across AI providers, embeddings, DB health, and planned OAuth integrations; injects honest limitation guards whenever unavailable external actions (e.g., Gmail/Instagram sends) are requested.
-- **Experience & Evolution Registry (`src/lib/evolution/`):** Structured `experience_events` with deduplication & credential blocking, feedback -> reviewable low-risk `evolution_proposals` (`Levels 0-2`), snapshot-backed `approve_apply` and `rollback`, and `runPhase7DeterministicEvaluation()` comparing Baseline vs Digital DNA at `₹0` extra LLM cost.
+- **Experience & Evolution Registry (`src/lib/evolution/`):** Structured `experience_events` with deduplication & credential blocking, workspace-scoped learning consent (`resolveLearningConsent`), feedback -> reviewable low-risk `evolution_proposals` (`Levels 0-2`), state-validated `approve_apply` and `rollback` (with default restoration if snapshot is empty), non-blocking `after()` stream abort/audit persistence in `/api/ai/chat/stream`, and `runPhase7DeterministicEvaluation()` comparing Baseline vs Digital DNA at `₹0` extra LLM cost.
 
 ---
 

@@ -1,8 +1,21 @@
 const rateBucket = new Map<string, number[]>();
+const MAX_BUCKET_KEYS = 500;
 
 export interface RateLimitResult {
   allowed: boolean;
   retryAfterSeconds: number;
+}
+
+function pruneExpiredBuckets(windowMs: number, now: number): void {
+  const cutoff = now - windowMs;
+  for (const [key, timestamps] of rateBucket.entries()) {
+    const active = timestamps.filter((ts) => ts > cutoff);
+    if (active.length === 0) {
+      rateBucket.delete(key);
+    } else if (active.length !== timestamps.length) {
+      rateBucket.set(key, active);
+    }
+  }
 }
 
 /**
@@ -14,6 +27,10 @@ export function checkRateLimit(
   windowMs = 60_000
 ): RateLimitResult {
   const now = Date.now();
+  if (rateBucket.size > MAX_BUCKET_KEYS) {
+    pruneExpiredBuckets(windowMs, now);
+  }
+
   const windowStart = now - windowMs;
   const history = (rateBucket.get(clientKey) || []).filter((ts) => ts > windowStart);
 

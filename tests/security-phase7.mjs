@@ -104,4 +104,39 @@ test("Gemini adapter prevents mid-stream truncation, email drafts are allowed, a
 
   const streamRoute = fs.readFileSync(path.join(root, "src/app/api/ai/chat/stream/route.ts"), "utf8");
   assert.match(streamRoute, /const finalStatus = wasAborted \|\| isTruncated \? "interrupted" : "completed"/);
+  assert.match(streamRoute, /\bafter\(/);
+});
+
+test("Phase 7 stabilization fixes harden env resilience, middleware speed, consent scoping, search scaling, and rollback state", () => {
+  const envSrc = fs.readFileSync(path.join(root, "src/lib/env.ts"), "utf8");
+  assert.match(envSrc, /export function parseServerEnv/);
+  assert.doesNotMatch(envSrc, /if\s*\(!parsed\.success\)\s*\{\s*return ServerEnvSchema\.parse\(\{\}\)/);
+
+  const mwSrc = fs.readFileSync(path.join(root, "src/middleware.ts"), "utf8");
+  assert.match(mwSrc, /\(\?!api\/\|/);
+
+  const ctxSrc = fs.readFileSync(path.join(root, "src/lib/ai/context-builder.ts"), "utf8");
+  assert.match(ctxSrc, /skipSemanticEmbedding:\s*isCasualGreeting/);
+
+  const guardsSrc = fs.readFileSync(path.join(root, "src/lib/auth/guards.ts"), "utf8");
+  assert.match(guardsSrc, /export async function resolveLearningConsent/);
+  assert.match(guardsSrc, /workspace_id\.eq\.\$\{input\.workspaceId\},workspace_id\.is\.null/);
+
+  const memLifecycle = fs.readFileSync(path.join(root, "src/lib/ai/memory-lifecycle.ts"), "utf8");
+  assert.match(memLifecycle, /resolveLearningConsent/);
+  assert.match(memLifecycle, /escapeLikePattern/);
+  assert.match(memLifecycle, /isTaskReminder/);
+
+  const expSrc = fs.readFileSync(path.join(root, "src/lib/evolution/experience.ts"), "utf8");
+  assert.match(expSrc, /resolveLearningConsent/);
+
+  const regSrc = fs.readFileSync(path.join(root, "src/lib/evolution/registry.ts"), "utf8");
+  assert.match(regSrc, /Only active evolution proposals can be rolled back/);
+  assert.match(regSrc, /function getDefaultPrefValue/);
+
+  const memRoute = fs.readFileSync(path.join(root, "src/app/api/memories/route.ts"), "utf8");
+  assert.match(memRoute, /searchQuery:\s*query \|\| null/);
+
+  const rateLimit = fs.readFileSync(path.join(root, "src/lib/ai/rate-limit.ts"), "utf8");
+  assert.match(rateLimit, /pruneExpiredBuckets/);
 });

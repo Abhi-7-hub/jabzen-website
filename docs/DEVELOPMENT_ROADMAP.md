@@ -9,10 +9,10 @@
 
 ## Current Phase
 
-- **Phase 7 (NOT Yet Fully Accepted — Root-Cause Fixes Verified Locally, Pending Prod Redeploy & User Re-Test):**
+- **Phase 7 (NOT Yet Fully Accepted — Root-Cause & Stabilization Fixes Verified Locally on `dev/phase-7-stabilization`, Pending Prod Redeploy & User Re-Test):**
   - Digital DNA (7 layers), Immutable SHA-256 verified Constitution v1.0.0 (`Abhishek Pratap Singh` creator provenance), 7-tier instruction precedence, and server-verified `<verified_session_identity>` anti-spoofing.
-  - Capability Registry & Cognitive Pipeline integration (`classifyInputIntent` incl. `writing_or_drafting` complete email drafts vs `integration_gmail` send/inbox guard), plus Gemini streaming (`maxOutputTokens: 4096`, `thinkingBudget: 512`, EOF buffer flush).
-  - Experience & Feedback lifecycle (`/api/experience`), Continuous Evolution Registry Levels `0–2` with snapshot rollback (`/api/evolution`), reproducible baseline vs DNA synthetic evaluation (`evaluator.ts`), and Intelligence & Feedback workspace controls.
+  - Capability Registry & Cognitive Pipeline integration (`classifyInputIntent` incl. `writing_or_drafting` complete email drafts vs `integration_gmail` send/inbox guard), plus Gemini streaming (`maxOutputTokens: 4096`, `thinkingBudget: 512`, `22 s` connect timeout cap, EOF buffer flush) and `next/server` `after()` abort/tracking persistence.
+  - Experience & Feedback lifecycle (`/api/experience`), Continuous Evolution Registry Levels `0–2` with strict status transition & snapshot rollback guards (`/api/evolution`), reproducible baseline vs DNA synthetic evaluation (`evaluator.ts`), workspace-scoped consent (`resolveLearningConsent`), and Intelligence & Feedback workspace controls.
   - Primary development continues via **Antigravity** (Codex Cloud postponed) on **Vercel Hobby + Supabase Free (`ap-south-1`, migration `0008` applied) + Gemini Free Tier** at `₹0` additional spend; Hostinger `hostinger_premium_v3` limitations recorded in [HOSTINGER_AUDIT_AND_DEPLOYMENT.md](HOSTINGER_AUDIT_AND_DEPLOYMENT.md).
   - Active blockers, performance baselines, and pending redeploy/rotation/manual gates maintained in [DEVELOPMENT_CONTROL_SYSTEM.md](DEVELOPMENT_CONTROL_SYSTEM.md). Manual desktop/mobile re-verification in [MANUAL_BROWSER_TESTING.md](MANUAL_BROWSER_TESTING.md) awaits redeploy approval and user acceptance before Phase 8.
 

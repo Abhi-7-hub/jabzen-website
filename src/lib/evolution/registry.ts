@@ -22,6 +22,20 @@ const SNAPSHOT_PREF_KEYS = [
   "preferred_style",
 ] as const;
 
+function getDefaultPrefValue(key: (typeof SNAPSHOT_PREF_KEYS)[number]): string {
+  if (
+    key === "communication_formality" ||
+    key === "response_length" ||
+    key === "proactive_frequency"
+  ) {
+    return "balanced";
+  }
+  if (key === "humor_level") return "subtle";
+  if (key === "friendliness") return "warm";
+  if (key === "preferred_language") return "auto";
+  return "natural";
+}
+
 export async function listEvolutionRegistry(
   supabase: SupabaseClient,
   userId: string,
@@ -176,6 +190,14 @@ export async function resolveEvolutionProposalSafe(input: {
   }
 
   if (input.action === "reject") {
+    if (prop.status !== "proposed" && prop.status !== "validated") {
+      return {
+        ok: false,
+        status: 409,
+        error: `Cannot reject proposal in '${prop.status}' state.`,
+      };
+    }
+
     const { data: rejected, error: rejErr } = await input.supabase
       .from("evolution_proposals")
       .update({
@@ -203,6 +225,14 @@ export async function resolveEvolutionProposalSafe(input: {
   }
 
   if (input.action === "approve_apply") {
+    if (prop.status !== "proposed" && prop.status !== "validated") {
+      return {
+        ok: false,
+        status: 409,
+        error: `Cannot apply proposal in '${prop.status}' state.`,
+      };
+    }
+
     const integrity = verifyConstitutionIntegrity();
     if (!integrity.valid) {
       return { ok: false, status: 500, error: "Constitution integrity check failed." };
@@ -225,17 +255,7 @@ export async function resolveEvolutionProposalSafe(input: {
     const prefRecord = (currentPrefs ?? {}) as Record<string, unknown>;
     for (const key of SNAPSHOT_PREF_KEYS) {
       if (key in patch) {
-        snapshot[key] =
-          prefRecord[key] ??
-          (key === "communication_formality" || key === "response_length" || key === "proactive_frequency"
-            ? "balanced"
-            : key === "humor_level"
-              ? "subtle"
-              : key === "friendliness"
-                ? "warm"
-                : key === "preferred_language"
-                  ? "auto"
-                  : "natural");
+        snapshot[key] = prefRecord[key] ?? getDefaultPrefValue(key);
       }
     }
 
@@ -282,18 +302,40 @@ export async function resolveEvolutionProposalSafe(input: {
     return { ok: true, status: 200, proposal: activeRow as DbEvolutionProposal };
   }
 
-  // Rollback action
-  const snapshot = (prop.previous_snapshot ?? {}) as Record<string, unknown>;
+  // Rollback action: only active proposals may be rolled back
+  if (prop.status !== "active") {
+    return {
+      ok: false,
+      status: 409,
+      error: `Only active evolution proposals can be rolled back (current state: '${prop.status}').`,
+    };
+  }
+
+  const rawSnapshot = (prop.previous_snapshot ?? {}) as Record<string, unknown>;
+  const patch = (prop.config_patch ?? {}) as Record<string, unknown>;
+  const rollbackFields: Record<string, unknown> = { ...rawSnapshot };
+
+  // Guarantee fallback defaults if previous_snapshot was missing keys modified by config_patch
+  if (Object.keys(rollbackFields).length === 0) {
+    for (const key of SNAPSHOT_PREF_KEYS) {
+      if (key in patch) {
+        rollbackFields[key] = getDefaultPrefValue(key);
+      }
+    }
+  }
+
   const policyRollback =
-    Object.keys(snapshot).length === 0 ? { allowed: true } : validateEvolutionPatchPolicy(snapshot);
+    Object.keys(rollbackFields).length === 0
+      ? { allowed: true }
+      : validateEvolutionPatchPolicy(rollbackFields);
   if (!policyRollback.allowed) {
     return { ok: false, status: 400, error: "Rollback snapshot invalid." };
   }
 
-  if (Object.keys(snapshot).length > 0) {
+  if (Object.keys(rollbackFields).length > 0) {
     const { error: restoreErr } = await input.supabase
       .from("user_preferences")
-      .upsert({ user_id: input.userId, ...snapshot }, { onConflict: "user_id" });
+      .upsert({ user_id: input.userId, ...rollbackFields }, { onConflict: "user_id" });
 
     if (restoreErr) {
       return { ok: false, status: 500, error: "Failed to restore previous preferences snapshot." };

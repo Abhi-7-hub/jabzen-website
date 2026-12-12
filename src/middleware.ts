@@ -38,6 +38,8 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // API routes enforce authentication directly via requireAuthenticatedContext / getVerifiedSession;
+    // excluding api/ avoids redundant supabase.auth.getUser() network round-trips on every request.
+    "/((?!api/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

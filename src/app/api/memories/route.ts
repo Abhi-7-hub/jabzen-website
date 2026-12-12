@@ -31,12 +31,13 @@ export async function GET(request: Request) {
   if (!membership.ok) return membership.response;
 
   const category = searchParams.get("category")?.trim() || null;
-  const query = searchParams.get("q")?.trim().toLowerCase() || "";
+  const query = searchParams.get("q")?.trim() || "";
 
   const listed = await listWorkspaceMemoriesSafe({
     supabase: auth.supabase,
     workspaceId: parsedId.data,
     category,
+    searchQuery: query || null,
     limit: 100,
   });
 
@@ -44,17 +45,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: listed.error }, { status: 500 });
   }
 
-  const filtered = query
-    ? listed.memories.filter(
-        (m) =>
-          m.title.toLowerCase().includes(query) ||
-          m.content.toLowerCase().includes(query) ||
-          m.category.toLowerCase().includes(query)
-      )
-    : listed.memories;
-
   return NextResponse.json({
-    memories: filtered,
+    memories: listed.memories,
     embeddingConfig: getEmbeddingConfigStatus(),
   });
 }

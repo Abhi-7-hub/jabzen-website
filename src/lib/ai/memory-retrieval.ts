@@ -169,6 +169,8 @@ export async function searchWorkspaceMemories(input: {
   matchCount?: number;
   minSimilarity?: number;
   markRetrieved?: boolean;
+  skipSemanticEmbedding?: boolean;
+  scheduleBackgroundTask?: (task: Promise<unknown>) => void;
 }): Promise<MemorySearchResponse> {
   const {
     supabase,
@@ -179,6 +181,8 @@ export async function searchWorkspaceMemories(input: {
     matchCount = 8,
     minSimilarity = 0.4,
     markRetrieved = false,
+    skipSemanticEmbedding = false,
+    scheduleBackgroundTask,
   } = input;
 
   const trimmedQuery = query.trim();
@@ -187,7 +191,7 @@ export async function searchWorkspaceMemories(input: {
   let embeddingModel: string | null = embedConfig.model;
   let embeddingNotice: string | null = null;
 
-  if (trimmedQuery.length >= 3 && embedConfig.configured) {
+  if (!skipSemanticEmbedding && trimmedQuery.length >= 3 && embedConfig.configured) {
     const embRes = await generateEmbedding({
       text: trimmedQuery,
       taskType: "query",
@@ -222,12 +226,20 @@ export async function searchWorkspaceMemories(input: {
     const { deduped, conflictDetected } = deduplicateAndDetectConflicts(mapped);
 
     if (markRetrieved && deduped.length > 0) {
-      await supabase
-        .rpc("mark_memories_retrieved", {
+      const trackPromise = Promise.resolve(
+        supabase.rpc("mark_memories_retrieved", {
           p_workspace_id: workspaceId,
           p_memory_ids: deduped.map((d) => d.id),
         })
-        .then(() => undefined, () => undefined);
+      ).then(
+        () => undefined,
+        () => undefined
+      );
+      if (scheduleBackgroundTask) {
+        scheduleBackgroundTask(trackPromise);
+      } else {
+        await trackPromise;
+      }
     }
 
     return {

@@ -409,6 +409,7 @@ export const geminiProvider: AiProviderAdapter = {
       primaryModel,
       ...FREE_TIER_FALLBACK_MODELS.filter((m) => m !== primaryModel),
     ];
+    const overallDeadline = Date.now() + Math.min(timeoutMs, 48000);
 
     let emittedAnyDelta = false;
     let accumulated = "";
@@ -428,9 +429,17 @@ export const geminiProvider: AiProviderAdapter = {
         };
       }
 
+      const remainingBudget = overallDeadline - Date.now();
+      if (remainingBudget <= 1200) {
+        break;
+      }
+
       const model = candidatesQueue[attempt];
       const attemptController = new AbortController();
-      const timeoutHandle = setTimeout(() => attemptController.abort(), Math.min(timeoutMs, 45000));
+      // Cap initial header wait so fallback models still have budget if primary stalls before first byte.
+      const hasFallback = attempt < candidatesQueue.length - 1;
+      const initialConnectCap = hasFallback ? Math.min(remainingBudget, 22000) : remainingBudget;
+      let timeoutHandle = setTimeout(() => attemptController.abort(), initialConnectCap);
       const onExternalAbort = () => attemptController.abort();
       signal?.addEventListener("abort", onExternalAbort, { once: true });
 
@@ -463,6 +472,13 @@ export const geminiProvider: AiProviderAdapter = {
         let response = await sendStreamRequest(true);
         if (response.status === 400) {
           response = await sendStreamRequest(false);
+        }
+
+        // Upgrade timeout from pre-header connect budget to full remaining stream deadline once response starts.
+        if (response.ok && response.body) {
+          clearTimeout(timeoutHandle);
+          const streamRemaining = Math.max(2000, overallDeadline - Date.now());
+          timeoutHandle = setTimeout(() => attemptController.abort(), streamRemaining);
         }
 
         if (response.status === 429) {

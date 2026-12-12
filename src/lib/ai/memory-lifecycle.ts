@@ -6,7 +6,7 @@ import {
 } from "@/lib/ai/embeddings";
 import { inspectSensitiveMemoryContent } from "@/lib/ai/embeddings/credential-guard";
 import { searchWorkspaceMemories } from "@/lib/ai/memory-retrieval";
-import { recordAuditEvent } from "@/lib/auth/guards";
+import { recordAuditEvent, resolveLearningConsent } from "@/lib/auth/guards";
 import type {
   ConfirmationStatus,
   DbMemoryProposal,
@@ -57,13 +57,20 @@ function buildShortTitle(content: string, fallback = "User Memory"): string {
   return words.length <= 72 ? words : `${words.slice(0, 69)}...`;
 }
 
+function escapeLikePattern(raw: string): string {
+  return raw.replace(/[%_\\]/g, "\\$&");
+}
+
 export async function listWorkspaceMemoriesSafe(input: {
   supabase: SupabaseClient;
   workspaceId: string;
   category?: string | null;
+  searchQuery?: string | null;
   limit?: number;
 }): Promise<{ memories: DbMemoryRecord[]; error: string | null }> {
-  const { supabase, workspaceId, category = null, limit = 100 } = input;
+  const { supabase, workspaceId, category = null, searchQuery = null, limit = 100 } = input;
+  const trimmedSearch = searchQuery?.trim() || "";
+  const escapedSearch = trimmedSearch ? escapeLikePattern(trimmedSearch) : "";
 
   let q = supabase
     .from("memory_records")
@@ -72,6 +79,9 @@ export async function listWorkspaceMemoriesSafe(input: {
     .order("updated_at", { ascending: false })
     .limit(limit);
   if (category) q = q.eq("category", category);
+  if (escapedSearch) {
+    q = q.or(`title.ilike.%${escapedSearch}%,content.ilike.%${escapedSearch}%`);
+  }
 
   const res = await q;
   if (!res.error) {
@@ -86,6 +96,9 @@ export async function listWorkspaceMemoriesSafe(input: {
       .order("created_at", { ascending: false })
       .limit(limit);
     if (category) q4 = q4.eq("category", mapCategoryFallback(category as PersistentMemoryCategory));
+    if (escapedSearch) {
+      q4 = q4.or(`title.ilike.%${escapedSearch}%,content.ilike.%${escapedSearch}%`);
+    }
 
     const res4 = await q4;
     if (!res4.error) {
@@ -463,19 +476,25 @@ export function detectConversationalMemoryIntent(message: string): ExplicitMemor
     };
   }
 
-  // Explicit English remember command
+  // Explicit English remember command (avoid misclassifying imperative reminders like "Remember to call...")
   const rememberMatch = trimmed.match(
     /^(?:please\s+)?(?:remember|save\s+(?:this|that)|keep\s+in\s+mind|note\s+that)\s*(?:that|:|-)?\s+(.{6,500})$/i
   );
   if (rememberMatch) {
     const content = rememberMatch[1].trim();
-    const category = inferMemoryCategoryFromText(content);
-    return {
-      type: "remember",
-      extractedContent: content,
-      category,
-      title: buildShortTitle(content),
-    };
+    const isTaskReminder =
+      /^(?:to\s+(?:call|send|email|check|buy|pay|attend|submit|update|reply|meet|finish|review)\b)/i.test(
+        content
+      );
+    if (!isTaskReminder) {
+      const category = inferMemoryCategoryFromText(content);
+      return {
+        type: "remember",
+        extractedContent: content,
+        category,
+        title: buildShortTitle(content),
+      };
+    }
   }
 
   // Explicit Hinglish remember command
@@ -530,17 +549,16 @@ export async function handleConversationalMemoryAction(input: {
     return { event: null, systemFactNote: null };
   }
 
-  // Check if user has explicitly revoked memory learning consent
-  const { data: latestConsent } = await input.supabase
-    .from("consent_records")
-    .select("granted")
-    .eq("user_id", input.userId)
-    .in("consent_scope", ["memory_learning", "memory_personal", "memory_professional"])
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const learningAllowed = latestConsent ? latestConsent.granted : true;
+  // Check workspace-scoped consent first, falling back cleanly to global user consent
+  const learningAllowed = await resolveLearningConsent(input.supabase, {
+    userId: input.userId,
+    workspaceId: input.workspaceId,
+    scopes: [
+      "memory_learning",
+      "memory_personal",
+      "memory_professional",
+    ],
+  });
 
   if (intent.type === "remember") {
     const guard = inspectSensitiveMemoryContent(intent.extractedContent);
@@ -685,14 +703,15 @@ export async function handleConversationalMemoryAction(input: {
     return { event: null, systemFactNote: null };
   }
 
-  // Avoid proposing if pending proposal or memory already covers similar content
+  // Avoid proposing if pending proposal or memory already covers similar content (escape LIKE wildcards)
+  const escapedSnippet = escapeLikePattern(intent.extractedContent.slice(0, 40));
   const { data: existingProposal } = await input.supabase
     .from("memory_proposals")
     .select("id")
     .eq("workspace_id", input.workspaceId)
     .eq("user_id", input.userId)
     .eq("status", "pending")
-    .ilike("content", `%${intent.extractedContent.slice(0, 40)}%`)
+    .ilike("content", `%${escapedSnippet}%`)
     .maybeSingle();
 
   if (existingProposal) {

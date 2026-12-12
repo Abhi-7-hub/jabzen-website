@@ -82,11 +82,18 @@ export async function POST(request: Request) {
     );
   }
 
-  await auth.supabase.from("workspace_memberships").insert({
+  const { error: membershipErr } = await auth.supabase.from("workspace_memberships").insert({
     workspace_id: inserted.id,
     user_id: auth.user.id,
     role: "owner",
   });
+
+  if (membershipErr) {
+    return NextResponse.json(
+      { error: "Workspace created, but membership initialization failed." },
+      { status: 500 }
+    );
+  }
 
   await recordAuditEvent(auth.supabase, {
     userId: auth.user.id,

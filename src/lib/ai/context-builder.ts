@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { classifyInputIntent } from "@/lib/ai/cognitive-pipeline";
 import {
   searchWorkspaceMemories,
   type RetrievalMode,
@@ -214,8 +215,20 @@ export async function assembleAuthorizedContext(input: {
   conversationId: string;
   excludeMessageIds?: string[];
   currentQuery: string;
+  scheduleBackgroundTask?: (task: Promise<unknown>) => void;
 }): Promise<AssembledContext> {
-  const { supabase, userId, workspaceId, conversationId, excludeMessageIds = [], currentQuery } = input;
+  const {
+    supabase,
+    userId,
+    workspaceId,
+    conversationId,
+    excludeMessageIds = [],
+    currentQuery,
+    scheduleBackgroundTask,
+  } = input;
+
+  const isCasualGreeting =
+    classifyInputIntent([{ role: "user", content: currentQuery }]) === "casual_greeting";
 
   const [wsRes, preferences, historyRes, searchRes] = await Promise.all([
     supabase
@@ -240,6 +253,8 @@ export async function assembleAuthorizedContext(input: {
       matchCount: 6,
       minSimilarity: 0.4,
       markRetrieved: true,
+      skipSemanticEmbedding: isCasualGreeting,
+      scheduleBackgroundTask,
     }),
   ]);
 

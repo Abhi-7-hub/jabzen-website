@@ -18,7 +18,7 @@
 
 - **HTTP Security Headers (`next.config.ts`):** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), geolocation=(), microphone=(self)`.
 - **Open-Redirect Prevention:** `src/lib/security/redirect.ts` (`safeRedirectPath`) validates `/auth/callback` `next` targets to allow single-slash relative paths only.
-- **Fail-Closed API Guards (`src/lib/auth/guards.ts`):** Protected routes call `supabase.auth.getUser()` server-side (`HTTP 401`), verify workspace roles (`HTTP 403`), and return `HTTP 503` when `.env.local` is unconfigured.
+- **Fail-Closed API Guards (`src/lib/auth/guards.ts` & `src/lib/env.ts`):** Protected routes call `supabase.auth.getUser()` server-side (`HTTP 401`), verify workspace roles (`HTTP 403`), check `resolveLearningConsent` scoped to the active workspace, and return `HTTP 503` when `.env.local` is unconfigured. `src/lib/env.ts` validates environment variables per field (`parseServerEnv`) so one malformed optional variable never resets valid credentials. `src/middleware.ts` refreshes auth cookies on page routes while excluding `/api/*` to prevent duplicate per-request auth round-trips.
 - **Secret Hygiene:** `.env`, `.env.local`, and `.env.*.local` are excluded from Git (`.gitignore`) and blocked in `.htaccess` (alongside `supabase/`, `src/`, `docs/`, `node_modules/`). `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, and `OPENAI_API_KEY` remain strictly server-only.
 
 ---

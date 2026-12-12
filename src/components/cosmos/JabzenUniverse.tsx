@@ -372,10 +372,15 @@ export function JabzenUniverse() {
         }
         if (consentRes.ok) {
           const consentJson = (await consentRes.json()) as { consents?: DbConsentRecord[] };
-          const latest = (consentJson.consents ?? []).find(
-            (c) => c.consent_scope === "memory_learning"
-          );
-          if (latest) setMemoryLearningConsent(Boolean(latest.granted));
+          const allConsents = consentJson.consents ?? [];
+          const scopedConsent =
+            allConsents.find(
+              (c) => c.consent_scope === "memory_learning" && c.workspace_id === activeWorkspaceId
+            ) ??
+            allConsents.find(
+              (c) => c.consent_scope === "memory_learning" && !c.workspace_id
+            );
+          setMemoryLearningConsent(scopedConsent ? Boolean(scopedConsent.granted) : true);
         }
         if (prefRes.ok) {
           const prefJson = (await prefRes.json()) as {
