@@ -10,7 +10,7 @@ import {
   requireAuthenticatedContext,
   requireWorkspaceMembership,
 } from "@/lib/auth/guards";
-import { deriveConversationTitle, StreamChatSchema } from "@/lib/validation/phase5";
+import { ChatKey, deriveConversationTitle, StreamChatSchema } from "@/lib/validation/phase5";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -40,7 +40,19 @@ export async function POST(request: Request) {
     );
   }
 
-  const { workspaceId, message, language, clientRequestId, retryAssistantMessageId } = parsed.data;
+  const { workspaceId, message, language, retryAssistantMessageId } = parsed.data;
+  const header = ChatKey.nullable().safeParse(request.headers.get("X-Idempotency-Key"));
+  if (!header.success)
+    return NextResponse.json({ error: "Invalid idempotency key." }, { status: 400 });
+  const nativeId = parsed.data.client_message_id ?? header.data;
+  const clientRequestId = nativeId ?? parsed.data.clientRequestId;
+  if (nativeId && retryAssistantMessageId)
+    return NextResponse.json({ error: "Regeneration requires a separate request." }, { status: 400 });
+  if ([parsed.data.clientRequestId, header.data].some(id => id && id !== clientRequestId))
+    return NextResponse.json(
+      { error: "Conflicting turn identifiers.", code: "IDEMPOTENCY_CONFLICT" },
+      { status: 409 },
+    );
   const membership = await requireWorkspaceMembership(auth.supabase, auth.user.id, workspaceId);
   if (!membership.ok) return membership.response;
 
@@ -71,13 +83,14 @@ export async function POST(request: Request) {
     );
   if (data.conflict)
     return NextResponse.json(
-      { error: "Turn already started or changed. Reload before retrying." },
+      { ...(nativeId ? { code: "TURN_CONFLICT", client_message_id: nativeId } : {}), error: "Turn already started or changed. Reload before retrying." },
       { status: 409 },
     );
   const claim = data as TurnClaim;
   const { conversationId, conversationTitle, userMessageId, assistantMessageId, isNewConversation } =
     claim;
   const meta = {
+    ...(nativeId ? { client_message_id: nativeId } : {}),
     conversationId,
     conversationTitle,
     userMessageId,

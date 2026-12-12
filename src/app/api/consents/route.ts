@@ -8,7 +8,7 @@ import {
 import { RecordConsentSchema } from "@/lib/validation/phase4";
 
 export async function GET(request: Request) {
-  const auth = await requireAuthenticatedContext();
+  const auth = await requireAuthenticatedContext(request);
   if (!auth.ok) return auth.response;
 
   const workspaceId = new URL(request.url).searchParams.get("workspaceId");
@@ -16,11 +16,12 @@ export async function GET(request: Request) {
     const membership = await requireWorkspaceMembership(auth.supabase, auth.user.id, workspaceId);
     if (!membership.ok) return membership.response;
     const input = { userId: auth.user.id, workspaceId };
-    const [memory, evolution] = await Promise.all([
+    const [memory, evolution, notificationCloudSharing] = await Promise.all([
       resolveLearningConsent(auth.supabase, { ...input, purpose: "memory_learning" }),
       resolveLearningConsent(auth.supabase, { ...input, purpose: "evolution_learning" }),
+      resolveLearningConsent(auth.supabase, { ...input, purpose: "notification_cloud_sharing" }),
     ]);
-    return NextResponse.json({ memory, evolution });
+    return NextResponse.json({ memory, evolution, notificationCloudSharing });
   }
   const { data, error } = await auth.supabase
     .from("consent_records")
@@ -39,7 +40,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireAuthenticatedContext();
+  const auth = await requireAuthenticatedContext(request);
   if (!auth.ok) return auth.response;
 
   let rawBody: unknown;
@@ -56,6 +57,9 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+
+  if (parsed.data.consentScope === "notification_cloud_sharing" && !parsed.data.workspaceId)
+    return NextResponse.json({ error: "Workspace required." }, { status: 400 });
 
   if (parsed.data.workspaceId) {
     const membership = await requireWorkspaceMembership(

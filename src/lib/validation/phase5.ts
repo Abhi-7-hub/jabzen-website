@@ -19,6 +19,13 @@ export const UpdateConversationSchema = z.object({
   languageMode: LanguageModeSchema.optional(),
 });
 
+export const ChatKey = z
+    .string()
+    .trim()
+    .min(4)
+    .max(80)
+    .regex(/^[A-Za-z0-9_-]+$/, "Invalid clientRequestId format.");
+
 export const StreamChatSchema = z.object({
   workspaceId: UuidSchema,
   conversationId: UuidSchema.optional(),
@@ -29,13 +36,8 @@ export const StreamChatSchema = z.object({
     .max(4000, "Message too long.")
     .refine(safeText, warning),
   language: LanguageModeSchema.optional().default("auto"),
-  clientRequestId: z
-    .string()
-    .trim()
-    .min(4)
-    .max(80)
-    .regex(/^[A-Za-z0-9_-]+$/, "Invalid clientRequestId format.")
-    .optional(),
+  clientRequestId: ChatKey.optional(),
+  client_message_id: ChatKey.optional(),
   retryAssistantMessageId: UuidSchema.optional(),
 });
 

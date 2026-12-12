@@ -158,11 +158,12 @@ export async function recordAuditEvent(
  * supersedes the global one for that purpose only. */
 export async function resolveLearningConsent(
   supabase: SupabaseClient,
-  input: { userId: string; workspaceId: string; purpose: "memory_learning" | "evolution_learning" },
+  input: { userId: string; workspaceId: string; purpose: "memory_learning" | "evolution_learning" | "notification_cloud_sharing" },
 ): Promise<boolean> {
   try {
     const decision = async (scope: string) => {
-      for (const workspace of [input.workspaceId, null]) {
+      const scopes = scope === "notification_cloud_sharing" ? [input.workspaceId] : [input.workspaceId, null];
+      for (const workspace of scopes) {
         const q = supabase
           .from("consent_records")
           .select("granted, revoked_at")
@@ -181,7 +182,7 @@ export async function resolveLearningConsent(
       return null;
     };
     if ((await decision(input.purpose)) !== true) return false;
-    if (input.purpose === "evolution_learning") return true;
+    if (input.purpose !== "memory_learning") return true;
     const { data, error } = await supabase
       .from("workspaces")
       .select("type")

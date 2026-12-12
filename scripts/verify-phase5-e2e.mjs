@@ -235,12 +235,13 @@ try {
   assert.equal(otherList.status, 200);
   assert.ok(!(await otherList.json()).workspaces.some(w => w.id === personalWsA.id));
   assert.equal((await workspaceList("Bearer invalid", authA.jar.header())).status, 401);
-  const nativeStream = (Authorization, cookie) => fetch(baseUrl + "/api/ai/chat/stream", {
+  const key = "native-" + stamp;
+  const nativeStream = (Authorization, cookie, header = key, extra = {}) => fetch(baseUrl + "/api/ai/chat/stream", {
     method: "POST",
-    headers: { Authorization, "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) },
+    headers: { Authorization, "Content-Type": "application/json", ...(header ? { "X-Idempotency-Key": header } : {}), ...(cookie ? { Cookie: cookie } : {}) },
     body: JSON.stringify({
       workspaceId: personalWsA.id, message: "Namaste, kaise ho?", language: "hinglish",
-      clientRequestId: "native-" + stamp,
+      ...extra,
     }),
   });
   assert.equal((await nativeStream("Bearer invalid", authA.jar.header())).status, 401);
@@ -251,6 +252,31 @@ try {
   const events = await native.text();
   assert.match(events, /event: meta[\s\S]*event: delta[\s\S]*event: done/);
   assert.ok(!events.includes(authA.bearer.slice(7)));
+  const meta = text => JSON.parse(text.split("event: meta\ndata: ")[1].split("\n")[0]);
+  assert.equal(meta(events).client_message_id, key);
+  const replay = await nativeStream(authA.bearer, null, null, { client_message_id: key });
+  assert.equal(replay.status, 200);
+  assert.equal(meta(await replay.text()).assistantMessageId, meta(events).assistantMessageId);
+  assert.equal((await nativeStream(authA.bearer, null, key, { message: "Changed" })).status, 409);
+  assert.equal((await nativeStream(authA.bearer, null, key, { client_message_id: "different" })).status, 409);
+  assert.equal((await nativeStream(authA.bearer, null, "bad key")).status, 400);
+
+  const consent = (Authorization, granted, workspaceId = personalWsA.id) => {
+    const read = granted === undefined;
+    return fetch(baseUrl + "/api/consents" + (read ? "?workspaceId=" + workspaceId : ""), {
+      method: read ? "GET" : "POST",
+      headers: { Authorization, "Content-Type": "application/json" },
+      body: read ? undefined : JSON.stringify({ workspaceId, consentScope: "notification_cloud_sharing", granted }),
+    });
+  };
+  const before = await (await consent(authA.bearer)).json();
+  assert.equal(before.notificationCloudSharing, false);
+  assert.equal((await consent(authA.bearer, true, null)).status, 400);
+  assert.equal((await consent(authB.bearer, true)).status, 403);
+  for (const granted of [true, false]) {
+    assert.equal((await consent(authA.bearer, granted)).status, 201);
+    assert.deepEqual(await (await consent(authA.bearer)).json(), { ...before, notificationCloudSharing: granted });
+  }
   console.log("Native workspace listing, auth precedence, isolation and SSE passed.");
 
   const proWsCreate = await apiJson(authA.jar, "/api/workspaces", {
