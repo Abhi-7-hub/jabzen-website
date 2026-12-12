@@ -1,3 +1,4 @@
+import { inspectSensitiveMemoryContent } from "@/lib/ai/embeddings/credential-guard";
 import { GeminiEmbeddingAdapter } from "@/lib/ai/embeddings/gemini";
 import { OllamaEmbeddingAdapter } from "@/lib/ai/embeddings/ollama";
 import {
@@ -46,6 +47,16 @@ export async function generateEmbedding(input: {
   rateLimitKey: string;
 }): Promise<EmbeddingResult> {
   const cleaned = input.text.trim();
+  if (!inspectSensitiveMemoryContent(cleaned).safe) {
+    return {
+      ok: false,
+      status: "failed",
+      provider: "lexical_only",
+      model: null,
+      code: "provider_error",
+      message: "Sensitive content cannot be embedded.",
+    };
+  }
   if (!cleaned) {
     return {
       ok: false,

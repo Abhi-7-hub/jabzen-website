@@ -97,3 +97,18 @@ Verified on live `https://jabzen.com` (`9bfcfec`, `2026-12-10`) and local produc
 4. **Per-Change Mandatory Verification:** Always run all 4 unit suites (`test:security` `8/8`, `test:phase5` `5/5`, `test:phase6` `5/5`, `test:phase7` `7/7`), `typecheck`, `lint`, `npx eslint .`, `npm run build`, and verify `.next/static/` contains zero leaked tokens (`sb_secret_<secret>`, `AIzaSy`, `AQ.Ab`) before proposing deployment.
 5. **Live Testing Support:** `npm run verify:rls`, `verify:phase5`, `verify:phase6`, and `verify:phase7` accept `JABZEN_TEST_BASE_URL` (default `http://localhost:3000`, or staging/preview URLs) and automatically clean up synthetic test accounts.
 6. **Non-Negotiable Safety Locks:** Never mutate `core_dna`/`safety_dna`, never use `SUPABASE_SERVICE_ROLE_KEY` in request handlers, never modify DNS/Hostinger sites/`main`, and never activate billing.
+
+## Phase 7 corrective branch · 2026-12-12
+
+Owner-authorized Codex implementation on `codex/phase-7-corrective` from `9a5fac3`. This entry supersedes earlier stabilization assumptions for this branch only. Phase 7 remains open. Git-based Vercel deployment is disabled for this branch.
+
+- F01–F03 and F09. Screen recognized credentials before chat writes and outbound AI/embedding calls. Automatic memory and feedback proposals require separate explicit grants. A workspace decision supersedes the global decision for that purpose. Missing grants, revocations and read failures disable proposals. Explicit remember/forget remain user-directed. Chat deletion requires one exact owned title. Use AI Memory for uncertain matches. Chat-only context remains in conversation history.
+- F04–F05. Require terminal confirmation and a verified database write. Stop and timeouts retain partial answers when possible. A 90-second expired stream is presented as interrupted or restored on reload and can be retried. Serverless teardown can still prevent persistence.
+- F06–F08. Application admission precedes the transactional turn claim. Each HTTP attempt consumes one process-local chat quota slot, including replays. Reuse the same client request ID for transport retries. Deliberate regeneration retains the previous answer on failure. Evolution changes user-wide preferences under a workspace-authorized proposal. Overlap and conflicting manual edits block rollback.
+- F10. Run `npm run test:corrective` in addition to the original suites. Node 22 local results were 25 original and 8 corrective tests passed, plus typecheck, both lint commands and build. No detected credential patterns in 52 client assets. All four verify scripts passed on isolated PostgreSQL 17 with pgvector, GoTrue and PostgREST. Synthetic Gemini frames and vectors exercised transport and persistence only. A controlled abort persisted seven characters as interrupted. With a fresh server limited to seven chat attempts per minute, set `JABZEN_TEST_SEVEN_REQUEST_LIMIT=1` for verify:phase5 to check rejection without writes.
+
+### Release dependency
+
+Migration `0009_phase7_corrective.sql` requires 0001–0008. It adds two caller-RLS functions and a lookup index. Only local test databases have received it. Obtain separate approval for remote application before switching application versions. Without the functions, streaming and evolution transitions fail closed. To back out, restore the earlier app first and leave the additive objects dormant. Review removal of the two functions and index separately. No historical data cleanup is included.
+
+Outstanding evidence includes actual provider quality, multilingual browser checks, deployment-time cancellation, production credentials and signup settings. Obtain owner acceptance before Phase 8.

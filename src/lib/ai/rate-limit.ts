@@ -27,8 +27,10 @@ export function checkRateLimit(
   windowMs = 60_000
 ): RateLimitResult {
   const now = Date.now();
-  if (rateBucket.size > MAX_BUCKET_KEYS) {
+  if (!rateBucket.has(clientKey) && rateBucket.size >= MAX_BUCKET_KEYS) {
     pruneExpiredBuckets(windowMs, now);
+    if (rateBucket.size >= MAX_BUCKET_KEYS)
+      return { allowed: false, retryAfterSeconds: Math.ceil(windowMs / 1000) };
   }
 
   const windowStart = now - windowMs;

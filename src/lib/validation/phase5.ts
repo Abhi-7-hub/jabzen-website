@@ -1,11 +1,15 @@
+import { inspectSensitiveMemoryContent } from "@/lib/ai/embeddings/credential-guard";
 import { z } from "zod";
 import { UuidSchema } from "@/lib/validation/phase4";
 
 export const LanguageModeSchema = z.enum(["auto", "en", "hi", "hinglish"]);
 
+const safeText = (s: string) => inspectSensitiveMemoryContent(s).safe;
+const warning = "Remove sensitive credentials before submitting.";
+
 export const CreateConversationSchema = z.object({
   workspaceId: UuidSchema,
-  title: z.string().trim().min(1).max(120).optional(),
+  title: z.string().trim().min(1).max(120).refine(safeText, warning).optional(),
   languageMode: LanguageModeSchema.optional().default("auto"),
 });
 
@@ -18,7 +22,12 @@ export const UpdateConversationSchema = z.object({
 export const StreamChatSchema = z.object({
   workspaceId: UuidSchema,
   conversationId: UuidSchema.optional(),
-  message: z.string().trim().min(1, "Message is required.").max(4000, "Message too long."),
+  message: z
+    .string()
+    .trim()
+    .min(1, "Message is required.")
+    .max(4000, "Message too long.")
+    .refine(safeText, warning),
   language: LanguageModeSchema.optional().default("auto"),
   clientRequestId: z
     .string()

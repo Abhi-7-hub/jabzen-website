@@ -163,7 +163,7 @@ try {
 
   const unauthProposals = await apiJson(
     null,
-    "/api/memories/proposals?workspaceId=00000000-0000-0000-0000-000000000000"
+    "/api/memories/proposals?workspaceId=00000000-0000-0000-0000-000000000000",
   );
   assert.equal(unauthProposals.status, 401);
 
@@ -224,7 +224,9 @@ try {
   });
   assert.equal(createMem1.status, 201);
   const mem1 = createMem1.json.memory;
-  console.log(`   -> Created memory status=${mem1.embedding_status ?? "phase4_fallback"}, model=${mem1.embedding_model ?? "none"}`);
+  console.log(
+    `   -> Created memory status=${mem1.embedding_status ?? "phase4_fallback"}, model=${mem1.embedding_model ?? "none"}`,
+  );
 
   // Duplicate attempt
   const dupAttempt = await apiJson(authA.jar, "/api/memories", {
@@ -263,11 +265,11 @@ try {
   });
   assert.equal(semanticSearch.status, 200);
   console.log(
-    `   -> Search mode=${semanticSearch.json.retrievalMode}, hits=${semanticSearch.json.memories.length}`
+    `   -> Search mode=${semanticSearch.json.retrievalMode}, hits=${semanticSearch.json.memories.length}`,
   );
   assert.ok(
     semanticSearch.json.memories.some((m) => m.id === mem1.id),
-    "Paraphrased query must retrieve the caption rule memory"
+    "Paraphrased query must retrieve the caption rule memory",
   );
 
   // User B searching User A's workspace must fail with 403
@@ -297,17 +299,20 @@ try {
   assert.equal(personalSearch.status, 200);
   assert.ok(!personalSearch.json.memories.some((m) => m.id === mem1.id));
 
-  console.log("5. Testing explicit Remember -> Cross-Conversation Recall -> Forget -> Deletion Exclusion...");
+  console.log(
+    "5. Testing explicit Remember -> Cross-Conversation Recall -> Forget -> Deletion Exclusion...",
+  );
   const convRemember = await streamChat(authA.jar, {
     workspaceId: proWsA.id,
-    message: "Remember that all IGPL matchday creatives require two-step franchise signoff before publishing.",
+    message:
+      "Remember that all IGPL matchday creatives require two-step franchise signoff before publishing.",
     language: "en",
     clientRequestId: `p6-rem-${stamp}`,
   });
   assert.equal(convRemember.status, 200);
   assert.ok(
     convRemember.memoryEvents.some((e) => e.action === "saved"),
-    "Explicit 'Remember that...' must emit SSE memory_event saved"
+    "Explicit 'Remember that...' must emit SSE memory_event saved",
   );
 
   // New conversation recall without sharing previous conversationId
@@ -322,9 +327,17 @@ try {
   assert.match(
     recallText,
     /two-step|signoff|franchise/i,
-    `New conversation should recall cross-conversation memory, got: ${recallText}`
+    `New conversation should recall cross-conversation memory, got: ${recallText}`,
   );
 
+  // A document edit must not invoke a destructive memory action.
+  const edit = await streamChat(authA.jar, {
+    workspaceId: proWsA.id,
+    message: "Delete the last paragraph",
+    clientRequestId: "edit-" + stamp,
+  });
+  assert.equal(edit.status, 200);
+  assert.ok(!edit.memoryEvents.some((e) => e.action === "deleted"));
   // Explicit forget command
   const forgetConv = await streamChat(authA.jar, {
     workspaceId: proWsA.id,
@@ -347,6 +360,22 @@ try {
 
   console.log("6. Testing consent-gated proposals (approve/reject) & prompt-injection containment...");
   const freshAuthA = await signInWithCookieJar(emailA, password);
+  assert.equal(
+    (
+      await apiJson(freshAuthA.jar, "/api/consents", {
+        method: "POST",
+        body: JSON.stringify({
+          workspaceId: proWsA.id,
+          consentScope: "memory_learning",
+          granted: true,
+        }),
+      })
+    ).status,
+    201,
+  );
+  const effective = await apiJson(freshAuthA.jar, "/api/consents?workspaceId=" + proWsA.id);
+  assert.equal(effective.json.memory, true);
+  assert.equal(effective.json.evolution, false);
   const propStream = await streamChat(freshAuthA.jar, {
     workspaceId: proWsA.id,
     message: "I usually prefer receiving weekly franchise performance summaries on Monday mornings.",
@@ -355,14 +384,11 @@ try {
   });
   assert.equal(propStream.status, 200);
 
-  const propList = await apiJson(
-    freshAuthA.jar,
-    `/api/memories/proposals?workspaceId=${proWsA.id}`
-  );
+  const propList = await apiJson(freshAuthA.jar, `/api/memories/proposals?workspaceId=${proWsA.id}`);
   if (!propList.json?.migrationPending) {
     assert.ok(
       propList.json.proposals.length >= 1,
-      "Stable preference observation should create pending proposal, not direct permanent memory"
+      "Stable preference observation should create pending proposal, not direct permanent memory",
     );
     const propId = propList.json.proposals[0].id;
     const approveRes = await apiJson(freshAuthA.jar, "/api/memories/proposals", {

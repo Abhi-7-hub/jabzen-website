@@ -125,37 +125,43 @@ export async function recordAuditEvent(
   }
 }
 
-/**
- * Resolves learning consent scoped cleanly to the active workspace first,
- * falling back to global user-level consent (workspace_id IS NULL), and defaulting
- * to proposal-only opt-in (true) when no explicit consent record exists yet.
- */
+
+/** An explicit grant for the purpose is required. A workspace decision
+ * supersedes the global one for that purpose only. */
 export async function resolveLearningConsent(
   supabase: SupabaseClient,
-  input: {
-    userId: string;
-    workspaceId: string;
-    scopes: string[];
-  }
+  input: { userId: string; workspaceId: string; purpose: "memory_learning" | "evolution_learning" },
 ): Promise<boolean> {
-  const { data: rows } = await supabase
-    .from("consent_records")
-    .select("workspace_id, granted, consent_scope, created_at")
-    .eq("user_id", input.userId)
-    .in("consent_scope", input.scopes)
-    .or(`workspace_id.eq.${input.workspaceId},workspace_id.is.null`)
-    .order("created_at", { ascending: false })
-    .limit(10);
-
-  if (!rows || rows.length === 0) {
-    return true;
+  try {
+    const decision = async (scope: string) => {
+      for (const workspace of [input.workspaceId, null]) {
+        const q = supabase
+          .from("consent_records")
+          .select("granted, revoked_at")
+          .eq("user_id", input.userId)
+          .eq("consent_scope", scope);
+        const { data, error } = await (
+          workspace ? q.eq("workspace_id", workspace) : q.is("workspace_id", null)
+        )
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (error) throw error;
+        if (data) return data.granted === true && !data.revoked_at;
+      }
+      return null;
+    };
+    if ((await decision(input.purpose)) !== true) return false;
+    if (input.purpose === "evolution_learning") return true;
+    const { data, error } = await supabase
+      .from("workspaces")
+      .select("type")
+      .eq("id", input.workspaceId)
+      .single();
+    if (error || !["personal", "professional"].includes(data?.type)) return false;
+    return (await decision("memory_" + data.type)) !== false;
+  } catch {
+    return false;
   }
-
-  const workspaceSpecific = rows.find((r) => r.workspace_id === input.workspaceId);
-  if (workspaceSpecific) {
-    return Boolean(workspaceSpecific.granted);
-  }
-
-  const globalFallback = rows.find((r) => r.workspace_id === null);
-  return globalFallback ? Boolean(globalFallback.granted) : true;
 }

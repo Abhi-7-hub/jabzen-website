@@ -85,6 +85,7 @@ interface JabzenWorkspaceProps {
   memoryProposals: DbMemoryProposal[];
   memoryRetrievalMode: RetrievalMode | null;
   embeddingConfig: { configured: boolean; provider: string; model: string | null } | null;
+  evolutionConsent: boolean;
   memoryLearningConsent: boolean;
   memoryNotice: string | null;
   onDismissMemoryNotice: () => void;
@@ -111,7 +112,7 @@ interface JabzenWorkspaceProps {
   onSearchMemories: (query: string, category?: string) => Promise<void>;
   onResolveProposal: (proposalId: string, action: "approve" | "reject") => Promise<void>;
   onReindexMemories: () => Promise<void>;
-  onToggleMemoryConsent: (granted: boolean) => Promise<void>;
+  onToggleMemoryConsent: (granted: boolean, evolution?: boolean) => Promise<void>;
   onDeleteMemory: (id: string) => void;
   voiceNotice: string | null;
   aiConfigured: boolean | null;
@@ -207,6 +208,7 @@ export function JabzenWorkspace({
   memoryProposals,
   memoryRetrievalMode,
   embeddingConfig,
+  evolutionConsent,
   memoryLearningConsent,
   memoryNotice,
   onDismissMemoryNotice,
@@ -1100,6 +1102,16 @@ export function JabzenWorkspace({
                     >
                       <ShieldCheck className="h-3.5 w-3.5" />
                       <span>Suggestions: {memoryLearningConsent ? "On" : "Paused"}</span>
+                    </button>
+                  )}
+                  {session.authenticated && (
+                    <button
+                      type="button"
+                      aria-pressed={evolutionConsent}
+                      className="text-xs text-slate-300"
+                      onClick={() => void onToggleMemoryConsent(!evolutionConsent, true)}
+                    >
+                      Feedback proposals: {evolutionConsent ? "On" : "Paused"}
                     </button>
                   )}
                   {session.authenticated &&

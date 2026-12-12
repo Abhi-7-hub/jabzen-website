@@ -12,30 +12,6 @@ function isMissingEvolutionSchema(err: { code?: string } | null): boolean {
   return Boolean(err && ["42P01", "PGRST205", "42703"].includes(err.code ?? ""));
 }
 
-const SNAPSHOT_PREF_KEYS = [
-  "preferred_language",
-  "proactive_frequency",
-  "communication_formality",
-  "response_length",
-  "humor_level",
-  "friendliness",
-  "preferred_style",
-] as const;
-
-function getDefaultPrefValue(key: (typeof SNAPSHOT_PREF_KEYS)[number]): string {
-  if (
-    key === "communication_formality" ||
-    key === "response_length" ||
-    key === "proactive_frequency"
-  ) {
-    return "balanced";
-  }
-  if (key === "humor_level") return "subtle";
-  if (key === "friendliness") return "warm";
-  if (key === "preferred_language") return "auto";
-  return "natural";
-}
-
 export async function listEvolutionRegistry(
   supabase: SupabaseClient,
   userId: string,
@@ -189,183 +165,41 @@ export async function resolveEvolutionProposalSafe(input: {
     return { ok: false, status: 404, error: "Evolution proposal not found or forbidden." };
   }
 
-  if (input.action === "reject") {
-    if (prop.status !== "proposed" && prop.status !== "validated") {
-      return {
-        ok: false,
-        status: 409,
-        error: `Cannot reject proposal in '${prop.status}' state.`,
-      };
-    }
-
-    const { data: rejected, error: rejErr } = await input.supabase
-      .from("evolution_proposals")
-      .update({
-        status: "rejected",
-        validation_notes: input.reason || "Rejected by user review.",
-      })
-      .eq("id", prop.id)
-      .eq("user_id", input.userId)
-      .select("*")
-      .single();
-
-    if (rejErr || !rejected) {
-      return { ok: false, status: 500, error: "Unable to reject evolution proposal." };
-    }
-
-    await recordAuditEvent(input.supabase, {
-      userId: input.userId,
-      workspaceId: input.workspaceId,
-      action: "evolution.rejected",
-      resourceType: "evolution_proposal",
-      resourceId: prop.id,
-    });
-
-    return { ok: true, status: 200, proposal: rejected as DbEvolutionProposal };
-  }
-
-  if (input.action === "approve_apply") {
-    if (prop.status !== "proposed" && prop.status !== "validated") {
-      return {
-        ok: false,
-        status: 409,
-        error: `Cannot apply proposal in '${prop.status}' state.`,
-      };
-    }
-
-    const integrity = verifyConstitutionIntegrity();
-    if (!integrity.valid) {
-      return { ok: false, status: 500, error: "Constitution integrity check failed." };
-    }
-
-    const patch = (prop.config_patch ?? {}) as Record<string, unknown>;
-    const policy = validateEvolutionPatchPolicy(patch);
-    if (!policy.allowed) {
-      return { ok: false, status: 400, error: policy.reason || "Policy check failed." };
-    }
-
-    // Snapshot existing user_preferences before applying patch for clean deterministic rollback
-    const { data: currentPrefs } = await input.supabase
-      .from("user_preferences")
-      .select(SNAPSHOT_PREF_KEYS.join(", "))
-      .eq("user_id", input.userId)
-      .maybeSingle();
-
-    const snapshot: Record<string, unknown> = {};
-    const prefRecord = (currentPrefs ?? {}) as Record<string, unknown>;
-    for (const key of SNAPSHOT_PREF_KEYS) {
-      if (key in patch) {
-        snapshot[key] = prefRecord[key] ?? getDefaultPrefValue(key);
-      }
-    }
-
-    const { error: upsertErr } = await input.supabase
-      .from("user_preferences")
-      .upsert(
-        {
-          user_id: input.userId,
-          ...patch,
-        },
-        { onConflict: "user_id" }
-      );
-
-    if (upsertErr) {
-      return { ok: false, status: 500, error: "Unable to apply behavioural configuration." };
-    }
-
-    const { data: activeRow, error: actErr } = await input.supabase
-      .from("evolution_proposals")
-      .update({
-        status: "active",
-        previous_snapshot: snapshot,
-        validation_notes: "Constitution integrity & policy checks passed; approved by user.",
-        activated_at: new Date().toISOString(),
-      })
-      .eq("id", prop.id)
-      .eq("user_id", input.userId)
-      .select("*")
-      .single();
-
-    if (actErr || !activeRow) {
-      return { ok: false, status: 500, error: "Preferences updated, but version record failed." };
-    }
-
-    await recordAuditEvent(input.supabase, {
-      userId: input.userId,
-      workspaceId: input.workspaceId,
-      action: "evolution.activated",
-      resourceType: "evolution_proposal",
-      resourceId: prop.id,
-      metadata: { versionTag: prop.version_tag, patchKeys: Object.keys(patch) },
-    });
-
-    return { ok: true, status: 200, proposal: activeRow as DbEvolutionProposal };
-  }
-
-  // Rollback action: only active proposals may be rolled back
-  if (prop.status !== "active") {
+  const rollback = input.action === "rollback";
+  if (rollback ? prop.status !== "active" : !["proposed", "validated"].includes(prop.status)) {
     return {
       ok: false,
       status: 409,
-      error: `Only active evolution proposals can be rolled back (current state: '${prop.status}').`,
+      error: rollback
+        ? "Only active evolution proposals can be rolled back"
+        : "Proposal already resolved.",
     };
   }
-
-  const rawSnapshot = (prop.previous_snapshot ?? {}) as Record<string, unknown>;
-  const patch = (prop.config_patch ?? {}) as Record<string, unknown>;
-  const rollbackFields: Record<string, unknown> = { ...rawSnapshot };
-
-  // Guarantee fallback defaults if previous_snapshot was missing keys modified by config_patch
-  if (Object.keys(rollbackFields).length === 0) {
-    for (const key of SNAPSHOT_PREF_KEYS) {
-      if (key in patch) {
-        rollbackFields[key] = getDefaultPrefValue(key);
-      }
+  if (input.action !== "reject") {
+    if (!verifyConstitutionIntegrity().valid)
+      return { ok: false, status: 500, error: "Invalid constitution." };
+    for (const patch of rollback ? [prop.config_patch, prop.previous_snapshot] : [prop.config_patch]) {
+      const parsed = EvolutionConfigPatchSchema.safeParse(patch);
+      if (
+        !parsed.success ||
+        !Object.keys(parsed.data).length ||
+        !validateEvolutionPatchPolicy(parsed.data).allowed
+      )
+        return { ok: false, status: 400, error: "Invalid behavioural patch or snapshot." };
     }
   }
-
-  const policyRollback =
-    Object.keys(rollbackFields).length === 0
-      ? { allowed: true }
-      : validateEvolutionPatchPolicy(rollbackFields);
-  if (!policyRollback.allowed) {
-    return { ok: false, status: 400, error: "Rollback snapshot invalid." };
-  }
-
-  if (Object.keys(rollbackFields).length > 0) {
-    const { error: restoreErr } = await input.supabase
-      .from("user_preferences")
-      .upsert({ user_id: input.userId, ...rollbackFields }, { onConflict: "user_id" });
-
-    if (restoreErr) {
-      return { ok: false, status: 500, error: "Failed to restore previous preferences snapshot." };
-    }
-  }
-
-  const { data: rolledBack, error: rbErr } = await input.supabase
-    .from("evolution_proposals")
-    .update({
-      status: "rolled_back",
-      rollback_reason: input.reason || "Rolled back by user.",
-      rolled_back_at: new Date().toISOString(),
+  const { data, error } = await input.supabase
+    .rpc("transition_evolution", {
+      ws: input.workspaceId,
+      proposal: prop.id,
+      operation: input.action,
+      expected: prop.config_patch,
+      reason: input.reason ?? null,
     })
-    .eq("id", prop.id)
-    .eq("user_id", input.userId)
-    .select("*")
     .single();
-
-  if (rbErr || !rolledBack) {
-    return { ok: false, status: 500, error: "Preferences restored, but rollback status update failed." };
-  }
-
-  await recordAuditEvent(input.supabase, {
-    userId: input.userId,
-    workspaceId: input.workspaceId,
-    action: "evolution.rolled_back",
-    resourceType: "evolution_proposal",
-    resourceId: prop.id,
-    metadata: { versionTag: prop.version_tag },
-  });
-
-  return { ok: true, status: 200, proposal: rolledBack as DbEvolutionProposal };
+  if (error || !data)
+    return error?.code === "40001"
+      ? { ok: false, status: 409, error: "Preferences or proposal changed. Refresh before continuing." }
+      : { ok: false, status: 503, error: "Could not confirm the transaction. Refresh the registry." };
+  return { ok: true, status: 200, proposal: data as DbEvolutionProposal };
 }

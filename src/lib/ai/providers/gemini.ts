@@ -210,7 +210,7 @@ async function callSingleGeminiModel(input: {
         model: input.model,
         reply,
         finishReason,
-        truncated: finishReason === "MAX_TOKENS",
+        truncated: finishReason !== "STOP",
         usage: {
           inputTokens: payload?.usageMetadata?.promptTokenCount,
           outputTokens: payload?.usageMetadata?.candidatesTokenCount,
@@ -414,7 +414,7 @@ export const geminiProvider: AiProviderAdapter = {
     let emittedAnyDelta = false;
     let accumulated = "";
     let lastUsage: AiUsageMetrics | undefined;
-    let lastFinishReason: string | undefined;
+
 
     for (let attempt = 0; attempt < candidatesQueue.length; attempt++) {
       if (signal?.aborted) {
@@ -529,7 +529,8 @@ export const geminiProvider: AiProviderAdapter = {
         }
 
         const reader = response.body.getReader();
-        const decoder = new TextDecoder();
+        let lastFinishReason: string | undefined;
+        const decoder = new TextDecoder("utf-8", { fatal: true });
         let sseBuffer = "";
 
         const processGeminiSseLine = (rawLine: string): AiOrchestrationResult | null => {
@@ -540,6 +541,7 @@ export const geminiProvider: AiProviderAdapter = {
 
           try {
             const chunk = JSON.parse(jsonText) as GeminiResponsePayload;
+            if (chunk.error) throw new Error("Provider error frame");
             const cand = chunk.candidates?.[0];
             if (cand?.finishReason) {
               lastFinishReason = cand.finishReason;
@@ -551,7 +553,7 @@ export const geminiProvider: AiProviderAdapter = {
                 totalTokens: chunk.usageMetadata.totalTokenCount,
               };
             }
-            if (lastFinishReason && BLOCKED_FINISH_REASONS.has(lastFinishReason) && !emittedAnyDelta) {
+            if (lastFinishReason && BLOCKED_FINISH_REASONS.has(lastFinishReason)) {
               return {
                 ok: false,
                 status: 422,
@@ -570,7 +572,7 @@ export const geminiProvider: AiProviderAdapter = {
               callbacks.onDelta(chunkText);
             }
           } catch {
-            // Ignore malformed partial SSE frames safely
+            throw new Error("Malformed provider frame");
           }
           return null;
         };
@@ -585,7 +587,10 @@ export const geminiProvider: AiProviderAdapter = {
 
           for (const rawLine of lines) {
             const earlyBlocked = processGeminiSseLine(rawLine);
-            if (earlyBlocked) return earlyBlocked;
+            if (earlyBlocked) {
+              await reader.cancel().catch(() => undefined);
+              return earlyBlocked;
+            }
           }
         }
 
@@ -594,7 +599,10 @@ export const geminiProvider: AiProviderAdapter = {
         if (sseBuffer.trim()) {
           for (const rawLine of sseBuffer.split(/\r?\n/)) {
             const earlyBlocked = processGeminiSseLine(rawLine);
-            if (earlyBlocked) return earlyBlocked;
+            if (earlyBlocked) {
+              await reader.cancel().catch(() => undefined);
+              return earlyBlocked;
+            }
           }
         }
 
@@ -616,11 +624,15 @@ export const geminiProvider: AiProviderAdapter = {
           provider: "gemini",
           model,
           reply: finalReply,
-          finishReason: lastFinishReason,
-          truncated: lastFinishReason === "MAX_TOKENS",
+          finishReason:
+            lastFinishReason === "STOP" || lastFinishReason === "MAX_TOKENS"
+              ? lastFinishReason
+              : "STREAM_INTERRUPTED",
+          truncated: lastFinishReason !== "STOP",
           usage: lastUsage,
         };
       } catch (err) {
+        attemptController.abort();
         const externalAborted = Boolean(signal?.aborted);
         if (externalAborted) {
           return {

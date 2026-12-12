@@ -120,7 +120,8 @@ test("Phase 7 stabilization fixes harden env resilience, middleware speed, conse
 
   const guardsSrc = fs.readFileSync(path.join(root, "src/lib/auth/guards.ts"), "utf8");
   assert.match(guardsSrc, /export async function resolveLearningConsent/);
-  assert.match(guardsSrc, /workspace_id\.eq\.\$\{input\.workspaceId\},workspace_id\.is\.null/);
+  assert.match(guardsSrc, /"consent_scope",\s*scope/);
+  assert.match(guardsSrc, /revoked_at/);
 
   const memLifecycle = fs.readFileSync(path.join(root, "src/lib/ai/memory-lifecycle.ts"), "utf8");
   assert.match(memLifecycle, /resolveLearningConsent/);
@@ -132,7 +133,7 @@ test("Phase 7 stabilization fixes harden env resilience, middleware speed, conse
 
   const regSrc = fs.readFileSync(path.join(root, "src/lib/evolution/registry.ts"), "utf8");
   assert.match(regSrc, /Only active evolution proposals can be rolled back/);
-  assert.match(regSrc, /function getDefaultPrefValue/);
+  assert.match(regSrc, /transition_evolution/);
 
   const memRoute = fs.readFileSync(path.join(root, "src/app/api/memories/route.ts"), "utf8");
   assert.match(memRoute, /searchQuery:\s*query \|\| null/);

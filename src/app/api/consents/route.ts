@@ -1,18 +1,32 @@
 import { NextResponse } from "next/server";
 import {
+  resolveLearningConsent,
   recordAuditEvent,
   requireAuthenticatedContext,
   requireWorkspaceMembership,
 } from "@/lib/auth/guards";
 import { RecordConsentSchema } from "@/lib/validation/phase4";
 
-export async function GET() {
+export async function GET(request: Request) {
   const auth = await requireAuthenticatedContext();
   if (!auth.ok) return auth.response;
 
+  const workspaceId = new URL(request.url).searchParams.get("workspaceId");
+  if (workspaceId) {
+    const membership = await requireWorkspaceMembership(auth.supabase, auth.user.id, workspaceId);
+    if (!membership.ok) return membership.response;
+    const input = { userId: auth.user.id, workspaceId };
+    const [memory, evolution] = await Promise.all([
+      resolveLearningConsent(auth.supabase, { ...input, purpose: "memory_learning" }),
+      resolveLearningConsent(auth.supabase, { ...input, purpose: "evolution_learning" }),
+    ]);
+    return NextResponse.json({ memory, evolution });
+  }
   const { data, error } = await auth.supabase
     .from("consent_records")
-    .select("id, user_id, workspace_id, consent_scope, granted, policy_version, granted_at, revoked_at, created_at")
+    .select(
+      "id, user_id, workspace_id, consent_scope, granted, policy_version, granted_at, revoked_at, created_at",
+    )
     .eq("user_id", auth.user.id)
     .order("created_at", { ascending: false })
     .limit(50);

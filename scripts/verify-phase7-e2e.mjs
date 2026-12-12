@@ -206,6 +206,19 @@ try {
   if (evoCheck.json?.migrationPending) {
     console.log("   -> Migration 0008 pending remote approval; skipping live DB evolution roundtrip cleanly.");
   } else {
+    assert.equal(
+      (
+        await apiJson(authA.jar, "/api/consents", {
+          method: "POST",
+          body: JSON.stringify({
+            workspaceId: personalWsA.id,
+            consentScope: "evolution_learning",
+            granted: true,
+          }),
+        })
+      ).status,
+      201,
+    );
     // Live feedback -> proposal -> dedup -> approve_apply -> rollback -> cross-tenant check
     const exp1 = await apiJson(authA.jar, "/api/experience", {
       method: "POST",

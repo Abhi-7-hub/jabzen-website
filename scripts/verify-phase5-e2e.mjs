@@ -188,10 +188,15 @@ try {
   assert.equal(healthRes.json?.connections?.databaseSchemaReady, true);
   assert.equal(healthRes.json?.connections?.aiProviderStatus, "available");
 
-  const unauthConv = await apiJson(null, "/api/conversations?workspaceId=00000000-0000-0000-0000-000000000000");
+  const unauthConv = await apiJson(
+    null,
+    "/api/conversations?workspaceId=00000000-0000-0000-0000-000000000000",
+  );
   assert.equal(unauthConv.status, 401);
 
-  console.log("2. Provisioning two isolated test accounts and authenticating via @supabase/ssr cookies...");
+  console.log(
+    "2. Provisioning two isolated test accounts and authenticating via @supabase/ssr cookies...",
+  );
   const resA = await admin.auth.admin.createUser({
     email: emailA,
     password,
@@ -260,7 +265,8 @@ try {
 
   const memCtxStream = await streamChat(authA.jar, {
     workspaceId: personalWsA.id,
-    message: "What is my private weekend focus code in this workspace? Reply concisely with only the code if available.",
+    message:
+      "What is my private weekend focus code in this workspace? Reply concisely with only the code if available.",
     language: "auto",
     clientRequestId: `req-mem-${stamp}`,
   });
@@ -270,11 +276,11 @@ try {
   const memReply = memCtxStream.deltas.join("");
   assert.ok(
     memReply.includes(personalMarker),
-    `Personal workspace reply should retrieve authorized personal memory (${personalMarker}), got: ${memReply}`
+    `Personal workspace reply should retrieve authorized personal memory (${personalMarker}), got: ${memReply}`,
   );
   assert.ok(
     !memReply.includes(proMarker),
-    `Personal workspace must NEVER leak professional workspace memory (${proMarker})`
+    `Personal workspace must NEVER leak professional workspace memory (${proMarker})`,
   );
 
   const convId = memCtxStream.meta.conversationId;
@@ -301,6 +307,22 @@ try {
     clientRequestId: dedupReqId,
   });
   assert.equal(turn2Dup.status, 200);
+  assert.equal(turn2Dup.meta.assistantMessageId, turn2.meta.assistantMessageId);
+  assert.equal(turn2Dup.deltas.join("").trim(), turn2.deltas.join("").trim());
+  const conflict = await streamChat(authA.jar, {
+    workspaceId: personalWsA.id,
+    conversationId: convId,
+    message: "Different request",
+    language: "hinglish",
+    clientRequestId: dedupReqId,
+  });
+  assert.equal(conflict.status, 409);
+  const blocked = await streamChat(authA.jar, {
+    workspaceId: personalWsA.id,
+    message: "OTP: 123456",
+    clientRequestId: "blocked-" + stamp,
+  });
+  assert.equal(blocked.status, 400);
 
   const turn3 = await streamChat(authA.jar, {
     workspaceId: personalWsA.id,
@@ -313,7 +335,10 @@ try {
   const recallReply = turn3.deltas.join("");
   assert.match(recallReply, /Kabir/i, `Multi-turn recall should remember Kabir, got: ${recallReply}`);
 
-  const loadedConv = await apiJson(authA.jar, `/api/conversations/${convId}?workspaceId=${personalWsA.id}`);
+  const loadedConv = await apiJson(
+    authA.jar,
+    `/api/conversations/${convId}?workspaceId=${personalWsA.id}`,
+  );
   assert.equal(loadedConv.status, 200);
   const userMsgsWithDedup = loadedConv.json.messages.filter((m) => m.client_request_id === dedupReqId);
   assert.equal(userMsgsWithDedup.length, 1, "Duplicate clientRequestId must store only 1 user turn");
@@ -325,46 +350,80 @@ try {
     {
       workspaceId: personalWsA.id,
       conversationId: convId,
-      message: "Write 6 numbered bullet points explaining effective cricket brand storytelling for social media.",
+      message:
+        "Write 6 numbered bullet points explaining effective cricket brand storytelling for social media.",
       language: "en",
       clientRequestId: `req-abort-${stamp}`,
     },
-    { abortAfterDeltas: 1 }
+    { abortAfterDeltas: 1 },
   );
   assert.equal(longStream.status, 200);
-  // Give the server abort handler a brief moment to flush interrupted status to Postgres
-  await new Promise((r) => setTimeout(r, 400));
-
-  const afterAbort = await apiJson(authA.jar, `/api/conversations/${convId}?workspaceId=${personalWsA.id}`);
-  assert.equal(afterAbort.status, 200);
-  const lastAsst = [...afterAbort.json.messages].reverse().find((m) => m.role === "assistant");
-  assert.ok(lastAsst, "Aborted stream should leave assistant row in Postgres");
-  assert.ok(
-    lastAsst.status === "interrupted" || lastAsst.status === "completed",
-    `Unexpected status after abort: ${lastAsst.status}`
+  assert.ok(longStream.aborted && longStream.meta?.assistantMessageId);
+  const reload = () =>
+    apiJson(authA.jar, "/api/conversations/" + convId + "?workspaceId=" + personalWsA.id);
+  let afterAbort, lastAsst;
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    afterAbort = await reload();
+    assert.equal(afterAbort.status, 200);
+    lastAsst = afterAbort.json.messages.find((m) => m.id === longStream.meta.assistantMessageId);
+    if (lastAsst && lastAsst.status !== "streaming") break;
+  }
+  assert.equal(lastAsst?.status, "interrupted");
+  assert.ok(lastAsst.content.trim().length > 0);
+  console.log(
+    `   -> Aborted assistant message persisted with status="${lastAsst.status}", length=${lastAsst.content.length}`,
   );
-  console.log(`   -> Aborted assistant message persisted with status="${lastAsst.status}", length=${lastAsst.content.length}`);
 
   const beforeRetryUserCount = afterAbort.json.messages.filter((m) => m.role === "user").length;
   const retryRes = await streamChat(authA.jar, {
     workspaceId: personalWsA.id,
     conversationId: convId,
-    message: "Write 2 brief bullet points on cricket storytelling.",
+    message:
+      "Write 6 numbered bullet points explaining effective cricket brand storytelling for social media.",
     language: "en",
     retryAssistantMessageId: lastAsst.id,
   });
   assert.equal(retryRes.status, 200);
   assert.equal(retryRes.done?.messageId, lastAsst.id, "Retry must update same assistant message ID");
 
-  const afterRetry = await apiJson(authA.jar, `/api/conversations/${convId}?workspaceId=${personalWsA.id}`);
+  const afterRetry = await apiJson(
+    authA.jar,
+    `/api/conversations/${convId}?workspaceId=${personalWsA.id}`,
+  );
   const afterRetryUserCount = afterRetry.json.messages.filter((m) => m.role === "user").length;
   assert.equal(afterRetryUserCount, beforeRetryUserCount, "Retry must not duplicate user messages");
 
-  console.log("7. Verifying fresh session restoration, search, rename, cross-tenant isolation & deletion...");
+  // Optional controlled run with a fresh single server and AI_RATE_LIMIT_PER_MINUTE=7.
+  if (process.env.JABZEN_TEST_SEVEN_REQUEST_LIMIT === "1") {
+    const counts = async () =>
+      Promise.all(
+        ["conversations", "conversation_messages", "memory_records"].map(async (table) => {
+          const result = await authA.rlsClient
+            .from(table)
+            .select("id", { count: "exact", head: true })
+            .eq("workspace_id", personalWsA.id);
+          assert.ifError(result.error);
+          return result.count;
+        }),
+      );
+    const before = await counts();
+    const refused = await streamChat(authA.jar, {
+      workspaceId: personalWsA.id,
+      message: "Remember that this request should never be stored.",
+      clientRequestId: "quota-" + stamp,
+    });
+    assert.equal(refused.status, 429);
+    assert.deepEqual(await counts(), before);
+  }
+
+  console.log(
+    "7. Verifying fresh session restoration, search, rename, cross-tenant isolation & deletion...",
+  );
   const freshAuthA = await signInWithCookieJar(emailA, password);
   const listSearch = await apiJson(
     freshAuthA.jar,
-    `/api/conversations?workspaceId=${personalWsA.id}&q=weekend`
+    `/api/conversations?workspaceId=${personalWsA.id}&q=weekend`,
   );
   assert.equal(listSearch.status, 200);
   assert.ok(listSearch.json.conversations.some((c) => c.id === convId));
@@ -379,7 +438,7 @@ try {
   // Cross-tenant API tests (User B against User A)
   const crossGet = await apiJson(
     authB.jar,
-    `/api/conversations/${convId}?workspaceId=${personalWsA.id}`
+    `/api/conversations/${convId}?workspaceId=${personalWsA.id}`,
   );
   assert.ok(crossGet.status === 403 || crossGet.status === 404);
 
@@ -400,20 +459,29 @@ try {
   // Cross-workspace check (User A asking for personal convId inside proWsA)
   const crossWsGet = await apiJson(
     freshAuthA.jar,
-    `/api/conversations/${convId}?workspaceId=${proWsA.id}`
+    `/api/conversations/${convId}?workspaceId=${proWsA.id}`,
   );
   assert.equal(crossWsGet.status, 404);
 
   // Delete conversation
-  const delRes = await apiJson(freshAuthA.jar, `/api/conversations/${convId}?workspaceId=${personalWsA.id}`, {
-    method: "DELETE",
-  });
+  const delRes = await apiJson(
+    freshAuthA.jar,
+    `/api/conversations/${convId}?workspaceId=${personalWsA.id}`,
+    {
+      method: "DELETE",
+    },
+  );
   assert.equal(delRes.status, 200);
 
-  const getDeleted = await apiJson(freshAuthA.jar, `/api/conversations/${convId}?workspaceId=${personalWsA.id}`);
+  const getDeleted = await apiJson(
+    freshAuthA.jar,
+    `/api/conversations/${convId}?workspaceId=${personalWsA.id}`,
+  );
   assert.equal(getDeleted.status, 404);
 
-  console.log("PASS: All live Phase 5 E2E conversation, streaming, context isolation, and RLS checks succeeded.");
+  console.log(
+    "PASS: All live Phase 5 E2E conversation, streaming, context isolation, and RLS checks succeeded.",
+  );
 } finally {
   if (userAId) await admin.auth.admin.deleteUser(userAId).catch(() => {});
   if (userBId) await admin.auth.admin.deleteUser(userBId).catch(() => {});

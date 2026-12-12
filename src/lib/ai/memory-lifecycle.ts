@@ -5,7 +5,6 @@ import {
   type EmbeddingIndexStatus,
 } from "@/lib/ai/embeddings";
 import { inspectSensitiveMemoryContent } from "@/lib/ai/embeddings/credential-guard";
-import { searchWorkspaceMemories } from "@/lib/ai/memory-retrieval";
 import { recordAuditEvent, resolveLearningConsent } from "@/lib/auth/guards";
 import type {
   ConfirmationStatus,
@@ -448,66 +447,57 @@ export function detectConversationalMemoryIntent(message: string): ExplicitMemor
     return { type: "none", extractedContent: "", category: "confirmed_fact", title: "" };
   }
 
-  // Explicit forget command
-  const forgetMatch = trimmed.match(
-    /^(?:please\s+)?(?:forget|remove|delete)\s+(?:my\s+|that\s+|the\s+)?(?:saved\s+)?(?:memory\s+(?:about\s+)?|preference\s+(?:about\s+)?|rule\s+(?:about\s+)?)?(.{4,260})$/i
-  );
-  if (forgetMatch) {
-    const target = forgetMatch[1].trim().replace(/[.!?]+$/, "");
-    if (!/\b(conversation|history|chat|all messages)\b/i.test(target)) {
-      return {
-        type: "forget",
-        extractedContent: target,
-        category: inferMemoryCategoryFromText(target),
-        title: buildShortTitle(target, "Forget target"),
-      };
-    }
-  }
+  const none: ExplicitMemoryIntent = {
+    type: "none",
+    extractedContent: "",
+    category: "confirmed_fact",
+    title: "",
+  };
+  // Temporary context and negation take precedence over every persistence intent.
+  if (
+    /(?:\b(?:this (?:chat|conversation|session)|is (?:chat|conversation|session)|sirf abhi|for now|just here|temporarily|only for today|chat only|don['’]?t|do not|never|mat|nahi+n?)\b|इस (?:चैट|बातचीत)|अभी के लिए|मत |नहीं)/iu.test(
+      trimmed,
+    )
+  )
+    return none;
 
-  // Explicit Hinglish forget
-  const hiForget = trimmed.match(/^(?:meri|mera|yeh)\s+(.{4,220})\s+(?:ko\s+)?bhool\s+jao[.!?]*$/i);
-  if (hiForget) {
-    const target = hiForget[1].trim();
+  if (
+    /[?]|[.!।]\s+\S/.test(trimmed) &&
+    /^(?:please\s+)?(?:forget|remove|delete|meri|mera|yeh|मेरी)/i.test(trimmed)
+  )
+    return none;
+  const forget =
+    trimmed.match(
+      /^(?:please\s+)?(?:forget|remove|delete)\s+(?:my\s+|the\s+)?(?:saved (?:memory|rule|preference)|memory)\s+(?:about\s+|named\s+)?(.{3,220})$/i,
+    ) ??
+    trimmed.match(/^(?:meri|mera|yeh)\s+saved\s+(.{3,220})\s+(?:ko\s+)?bhool\s+jao[.!?]*$/i) ??
+    trimmed.match(/^मेरी सहेजी हुई (.{3,220}) भूल जाओ[।!?]*$/u);
+  if (forget) {
+    const target = forget[1].trim().replace(/[.!?।]+$/, "");
     return {
       type: "forget",
       extractedContent: target,
-      category: inferMemoryCategoryFromText(target),
+      category: "confirmed_fact",
       title: buildShortTitle(target, "Forget target"),
     };
   }
 
-  // Explicit English remember command (avoid misclassifying imperative reminders like "Remember to call...")
-  const rememberMatch = trimmed.match(
-    /^(?:please\s+)?(?:remember|save\s+(?:this|that)|keep\s+in\s+mind|note\s+that)\s*(?:that|:|-)?\s+(.{6,500})$/i
-  );
-  if (rememberMatch) {
-    const content = rememberMatch[1].trim();
+  const remember =
+    trimmed.match(
+      /^(?:please\s+)?(?:remember|save (?:this|that)|keep in mind|note that|yaad rakh(?:na|o)|save kar lo|note kar lo|याद रख(?:ना|ो|ें))(?:\s+(?:that|ki|ke|कि))?[\s:,-]+(.{4,500})$/iu,
+    ) ??
+    trimmed.match(/^(.{4,500}?)[,\s]+(?:isko |yeh |इसे )?(?:yaad rakh(?:na|o)|याद रख(?:ना|ो))[.!।]*$/iu);
+  if (remember) {
+    const content = remember[1].trim();
     const isTaskReminder =
-      /^(?:to\s+(?:call|send|email|check|buy|pay|attend|submit|update|reply|meet|finish|review)\b)/i.test(
-        content
+      /^(?:to\s|remind\b)|(?:\b(?:karna|karni|karo|bhejna|lena|dena|jana|kar dena)\b|करना|करनी|भेजना|जाना|दिलाना)/iu.test(
+        content,
       );
-    if (!isTaskReminder) {
-      const category = inferMemoryCategoryFromText(content);
-      return {
-        type: "remember",
-        extractedContent: content,
-        category,
-        title: buildShortTitle(content),
-      };
-    }
-  }
-
-  // Explicit Hinglish remember command
-  const hiRemember = trimmed.match(
-    /(?:yaad\s+rakhna|yaad\s+rakho|save\s+kar\s+lo|note\s+kar\s+lo)\s*(?:ki|ke|:)?\s*(.{6,500})$/i
-  );
-  if (hiRemember) {
-    const content = hiRemember[1].trim();
-    const category = inferMemoryCategoryFromText(content);
+    if (isTaskReminder || /[?]|[.!।]\s+\S/.test(content)) return none;
     return {
       type: "remember",
       extractedContent: content,
-      category,
+      category: inferMemoryCategoryFromText(content),
       title: buildShortTitle(content),
     };
   }
@@ -548,17 +538,6 @@ export async function handleConversationalMemoryAction(input: {
   if (intent.type === "none") {
     return { event: null, systemFactNote: null };
   }
-
-  // Check workspace-scoped consent first, falling back cleanly to global user consent
-  const learningAllowed = await resolveLearningConsent(input.supabase, {
-    userId: input.userId,
-    workspaceId: input.workspaceId,
-    scopes: [
-      "memory_learning",
-      "memory_personal",
-      "memory_professional",
-    ],
-  });
 
   if (intent.type === "remember") {
     const guard = inspectSensitiveMemoryContent(intent.extractedContent);
@@ -613,43 +592,29 @@ export async function handleConversationalMemoryAction(input: {
   }
 
   if (intent.type === "forget") {
-    const search = await searchWorkspaceMemories({
-      supabase: input.supabase,
-      userId: input.userId,
-      workspaceId: input.workspaceId,
-      query: intent.extractedContent,
-      matchCount: 5,
-      minSimilarity: 0.45,
-      markRetrieved: false,
-    });
-
-    const ownedCandidates = search.memories.filter((m) => m.owner_id === input.userId);
-    if (ownedCandidates.length === 0) {
+    // Only explicit commands naming a single exact owned title can delete.
+    // All other requests require selection in AI Memory, never a fuzzy match.
+    const { data: matches, error } = await input.supabase
+      .from("memory_records")
+      .select("id,title,updated_at")
+      .eq("workspace_id", input.workspaceId)
+      .eq("owner_id", input.userId)
+      .ilike("title", intent.extractedContent.replace(/[\\%_]/g, "\\$&"))
+      .limit(2);
+    const top = matches?.[0];
+    if (
+      error ||
+      matches?.length !== 1 ||
+      !top ||
+      top.title.toLowerCase() !== intent.extractedContent.toLowerCase()
+    ) {
       return {
         event: {
           action: "needs_clarification",
-          summary: "No matching memory found to delete in this workspace.",
+          summary: "Nothing deleted. Select the exact saved item in AI Memory.",
         },
         systemFactNote:
-          `<memory_action_result status="not_found">No matching saved memory was found in this workspace to delete. Tell the user honestly and invite them to check or delete directly in the AI Memory panel.</memory_action_result>`,
-      };
-    }
-
-    const top = ownedCandidates[0];
-    const second = ownedCandidates[1];
-    const clearWinner =
-      ownedCandidates.length === 1 ||
-      top.combined_score - (second?.combined_score ?? 0) >= 0.14 ||
-      top.lexical_score > (second?.lexical_score ?? 0) * 1.4;
-
-    if (!clearWinner) {
-      return {
-        event: {
-          action: "needs_clarification",
-          summary: `Multiple memories matched "${intent.extractedContent}". Please clarify or delete in AI Memory.`,
-        },
-        systemFactNote:
-          `<memory_action_result status="ambiguous">Multiple saved memories matched ("${top.title}" and "${second?.title}"). Nothing was deleted automatically; ask the user which one to delete or suggest the AI Memory panel.</memory_action_result>`,
+          "No memory deleted. Ask the user to select and confirm the exact item in AI Memory.",
       };
     }
 
@@ -657,6 +622,8 @@ export async function handleConversationalMemoryAction(input: {
       .from("memory_records")
       .delete()
       .eq("id", top.id)
+      .eq("updated_at", top.updated_at)
+      .eq("title", top.title)
       .eq("workspace_id", input.workspaceId)
       .eq("owner_id", input.userId)
       .select("id")
@@ -668,8 +635,7 @@ export async function handleConversationalMemoryAction(input: {
           action: "blocked",
           summary: "Failed to delete matching memory.",
         },
-        systemFactNote:
-          `<memory_action_result status="failed">Deletion failed in database. Tell the user honestly it could not be removed.</memory_action_result>`,
+        systemFactNote: `<memory_action_result status="failed">Deletion failed in database. Tell the user honestly it could not be removed.</memory_action_result>`,
       };
     }
 
@@ -688,12 +654,16 @@ export async function handleConversationalMemoryAction(input: {
         summary: `Deleted memory: "${top.title}"`,
         deletedId: deleted.id,
       },
-      systemFactNote:
-        `<memory_action_result status="deleted" id="${deleted.id}" title="${top.title}">Verified deleted: memory "${top.title}" and its embedding were removed from long-term retrieval. Note clearly to the user that deleting a long-term memory does not delete the original conversation history.</memory_action_result>`,
+      systemFactNote: `<memory_action_result status="deleted" id="${deleted.id}" title="${top.title}">Verified deleted: memory "${top.title}" and its embedding were removed from long-term retrieval. Note clearly to the user that deleting a long-term memory does not delete the original conversation history.</memory_action_result>`,
     };
   }
 
   // Lightweight consent-gated proposal candidate
+  const learningAllowed = await resolveLearningConsent(input.supabase, {
+    userId: input.userId,
+    workspaceId: input.workspaceId,
+    purpose: "memory_learning",
+  });
   if (!learningAllowed) {
     return { event: null, systemFactNote: null };
   }

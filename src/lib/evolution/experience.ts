@@ -108,7 +108,7 @@ export async function recordExperienceEvent(input: {
   const consentGranted = await resolveLearningConsent(input.supabase, {
     userId: input.userId,
     workspaceId: input.workspaceId,
-    scopes: ["evolution_learning", "memory_learning"],
+    purpose: "evolution_learning",
   });
   const computedDedupKey =
     input.dedupKey ||

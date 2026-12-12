@@ -15,7 +15,6 @@ import {
 import type { EvaluationComparisonReport } from "@/lib/evolution/evaluator";
 import type {
   DbAuditLogRecord,
-  DbConsentRecord,
   DbConversation,
   DbConversationMessage,
   DbEvolutionProposal,
@@ -157,7 +156,8 @@ export function JabzenUniverse() {
     provider: string;
     model: string | null;
   } | null>(null);
-  const [memoryLearningConsent, setMemoryLearningConsent] = useState(true);
+  const [memoryLearningConsent, setMemoryLearningConsent] = useState(false);
+  const [evolutionConsent, setEvolutionConsent] = useState(false);
   const [memoryNotice, setMemoryNotice] = useState<string | null>(null);
   const [personality, setPersonality] = useState<PersonalityConfig>(() =>
     extractDefaultPersonalityConfig()
@@ -340,6 +340,8 @@ export function JabzenUniverse() {
     const activeWs = session.workspaces.find((w) => w.id === activeWorkspaceId);
     const wsLabel = activeWs ? activeWs.name : "Workspace";
 
+    setMemoryLearningConsent(false);
+    setEvolutionConsent(false);
     let cancelled = false;
     const loadWorkspaceData = async () => {
       setDbErrorNotice(null);
@@ -348,7 +350,7 @@ export function JabzenUniverse() {
           await Promise.all([
             fetch(`/api/memories?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
             fetch(`/api/memories/proposals?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
-            fetch("/api/consents"),
+            fetch("/api/consents?workspaceId=" + activeWorkspaceId),
             fetch("/api/preferences"),
             fetch(`/api/audit?workspaceId=${encodeURIComponent(activeWorkspaceId)}`),
             fetchConversationsList(activeWorkspaceId, ""),
@@ -370,18 +372,10 @@ export function JabzenUniverse() {
           const propJson = (await propRes.json()) as { proposals?: DbMemoryProposal[] };
           setMemoryProposals(propJson.proposals ?? []);
         }
-        if (consentRes.ok) {
-          const consentJson = (await consentRes.json()) as { consents?: DbConsentRecord[] };
-          const allConsents = consentJson.consents ?? [];
-          const scopedConsent =
-            allConsents.find(
-              (c) => c.consent_scope === "memory_learning" && c.workspace_id === activeWorkspaceId
-            ) ??
-            allConsents.find(
-              (c) => c.consent_scope === "memory_learning" && !c.workspace_id
-            );
-          setMemoryLearningConsent(scopedConsent ? Boolean(scopedConsent.granted) : true);
-        }
+        const effective = consentRes.ok ? await consentRes.json() : {};
+        if (cancelled) return;
+        setMemoryLearningConsent(effective.memory === true);
+        setEvolutionConsent(effective.evolution === true);
         if (prefRes.ok) {
           const prefJson = (await prefRes.json()) as {
             preferences?: Partial<PersonalityConfig> & {
@@ -476,15 +470,15 @@ export function JabzenUniverse() {
   }, []);
 
   const streamPersistentTurn = useCallback(
-    async (opts: {
-      promptText: string;
-      retryAssistantMessageId?: string;
-    }) => {
-      if (!activeWorkspaceId || isSending) return;
+    async (opts: { promptText: string; retryAssistantMessageId?: string }) => {
+      if (!activeWorkspaceId || isSending || streamAbortRef.current) return;
 
       const controller = new AbortController();
       streamAbortRef.current = controller;
 
+      const prior = messages.find((m) => m.id === opts.retryAssistantMessageId);
+      let terminal = false;
+      let replaced = false;
       const tempUserId = opts.retryAssistantMessageId ? null : `u-${Date.now()}`;
       const tempAsstId = opts.retryAssistantMessageId || `a-${Date.now()}`;
       const clientRequestId = opts.retryAssistantMessageId ? undefined : makeClientRequestId();
@@ -494,14 +488,26 @@ export function JabzenUniverse() {
           prev.map((m) =>
             m.id === opts.retryAssistantMessageId
               ? { ...m, content: "", status: "streaming", timestamp: "Retrying..." }
-              : m
-          )
+              : m,
+          ),
         );
       } else {
         setMessages((prev) => [
           ...prev,
-          { id: tempUserId!, role: "user", content: opts.promptText, timestamp: "Now", status: "completed" },
-          { id: tempAsstId, role: "assistant", content: "", timestamp: "Streaming...", status: "streaming" },
+          {
+            id: tempUserId!,
+            role: "user",
+            content: opts.promptText,
+            timestamp: "Now",
+            status: "completed",
+          },
+          {
+            id: tempAsstId,
+            role: "assistant",
+            content: "",
+            timestamp: "Streaming...",
+            status: "streaming",
+          },
         ]);
       }
 
@@ -531,7 +537,11 @@ export function JabzenUniverse() {
           let errMsg = `Server responded with HTTP ${response.status}.`;
           let configuredFlag = true;
           try {
-            const errJson = (await response.json()) as { message?: string; error?: string; configured?: boolean };
+            const errJson = (await response.json()) as {
+              message?: string;
+              error?: string;
+              configured?: boolean;
+            };
             errMsg = errJson.message || errJson.error || errMsg;
             if (typeof errJson.configured === "boolean") configuredFlag = errJson.configured;
           } catch {
@@ -542,19 +552,20 @@ export function JabzenUniverse() {
             prev.map((m) =>
               m.id === boundAsstId
                 ? { ...m, content: errMsg, status: "error", timestamp: "System Notice" }
-                : m
-            )
+                : m,
+            ),
           );
           setCoreState("attention");
           return;
         }
 
         const reader = response.body.getReader();
-        const decoder = new TextDecoder();
+        const decoder = new TextDecoder("utf-8", { fatal: true });
         let buffer = "";
         let currentEvent = "message";
 
         const processSseLine = (rawLine: string) => {
+          if (terminal) return;
           const line = rawLine.trimEnd();
           if (!line) {
             currentEvent = "message";
@@ -573,7 +584,7 @@ export function JabzenUniverse() {
           try {
             payload = JSON.parse(jsonStr) as Record<string, unknown>;
           } catch {
-            return;
+            throw new Error("Invalid stream event");
           }
 
           if (currentEvent === "meta") {
@@ -588,7 +599,7 @@ export function JabzenUniverse() {
             }
             if (serverUserId && tempUserId) {
               setMessages((prev) =>
-                prev.map((m) => (m.id === tempUserId ? { ...m, id: serverUserId } : m))
+                prev.map((m) => (m.id === tempUserId ? { ...m, id: serverUserId } : m)),
               );
             }
             if (serverAsstId) {
@@ -596,8 +607,8 @@ export function JabzenUniverse() {
               boundAsstId = serverAsstId;
               setMessages((prev) =>
                 prev.map((m) =>
-                  m.id === prevTarget ? { ...m, id: serverAsstId, memoriesUsedCount } : m
-                )
+                  m.id === prevTarget ? { ...m, id: serverAsstId, memoriesUsedCount } : m,
+                ),
               );
             }
           } else if (currentEvent === "memory_event") {
@@ -617,7 +628,7 @@ export function JabzenUniverse() {
                 .then((j: { memories?: DbMemoryRecord[] } | null) => {
                   if (j?.memories) {
                     setMemories(
-                      j.memories.map((m) => mapDbMemoryToUi(m, activeWs?.name || "Workspace"))
+                      j.memories.map((m) => mapDbMemoryToUi(m, activeWs?.name || "Workspace")),
                     );
                   }
                 });
@@ -628,16 +639,18 @@ export function JabzenUniverse() {
               setCoreState("speaking");
               setMessages((prev) =>
                 prev.map((m) =>
-                  m.id === boundAsstId
-                    ? { ...m, content: `${m.content}${textChunk}` }
-                    : m
-                )
+                  m.id === boundAsstId ? { ...m, content: `${m.content}${textChunk}` } : m,
+                ),
               );
             }
           } else if (currentEvent === "done") {
             const provider = payload.provider as string | undefined;
             const model = payload.model as string | undefined;
-            const status = (payload.status as ChatTurn["status"]) || "completed";
+            if (payload.status !== "completed" && payload.status !== "interrupted")
+              throw new Error("Invalid terminal status");
+            const status = payload.status;
+            terminal = true;
+            replaced = status === "completed";
             const truncated = Boolean(payload.truncated);
 
             setAiConfigured(true);
@@ -656,14 +669,14 @@ export function JabzenUniverse() {
                         truncated && !m.content.includes("[Output limit")
                           ? `${m.content}\n\n[Output limit reached — ask me to continue if needed.]`
                           : m.content,
-                      timestamp:
-                        provider && model ? `${provider} · ${model}` : provider || "Completed",
+                      timestamp: provider && model ? `${provider} · ${model}` : provider || "Completed",
                     }
-                  : m
-              )
+                  : m,
+              ),
             );
             setCoreState(status === "interrupted" ? "attention" : "completed");
           } else if (currentEvent === "error") {
+            terminal = true;
             const statusNum = Number(payload.status || 502);
             const errCode = payload.code as string | undefined;
             const msgText = (payload.message as string) || "Provider error.";
@@ -679,11 +692,11 @@ export function JabzenUniverse() {
                   ? {
                       ...m,
                       status: partialSaved ? "interrupted" : "error",
-                      content: partialSaved && m.content ? `${m.content}\n\n[${msgText}]` : msgText,
+                      content: m.content ? `${m.content}\n\n[${msgText}]` : msgText,
                       timestamp: partialSaved ? "Interrupted" : "System Notice",
                     }
-                  : m
-              )
+                  : m,
+              ),
             );
             setCoreState("attention");
           }
@@ -709,7 +722,9 @@ export function JabzenUniverse() {
             processSseLine(rawLine);
           }
         }
+        if (!terminal) throw new Error("Stream ended before confirmation");
       } catch (err) {
+        if (terminal) return;
         const isUserAbort =
           controller.signal.aborted || (err instanceof Error && err.name === "AbortError");
         setMessages((prev) =>
@@ -717,17 +732,26 @@ export function JabzenUniverse() {
             m.id === boundAsstId
               ? {
                   ...m,
-                  status: isUserAbort ? "interrupted" : "error",
+                  status: isUserAbort || m.content ? "interrupted" : "error",
                   content: isUserAbort
                     ? m.content || "(Stopped before output began.)"
                     : m.content || "Network interruption while streaming response.",
                   timestamp: isUserAbort ? "Interrupted" : "Network Error",
                 }
-              : m
-          )
+              : m,
+          ),
         );
         setCoreState(isUserAbort ? "attention" : "error");
       } finally {
+        if (prior?.content && !replaced) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === prior.id
+                ? { ...prior, timestamp: "Retry incomplete · previous answer retained" }
+                : m,
+            ),
+          );
+        }
         streamAbortRef.current = null;
         setIsSending(false);
         if (activeWorkspaceId) {
@@ -738,7 +762,7 @@ export function JabzenUniverse() {
           setCoreState((prev) =>
             prev === "completed" || prev === "attention" || prev === "error" || prev === "speaking"
               ? "idle"
-              : prev
+              : prev,
           );
         }, 1200);
       }
@@ -747,11 +771,12 @@ export function JabzenUniverse() {
       activeWorkspaceId,
       activeConversationId,
       session.workspaces,
+      messages,
       isSending,
       language,
       conversationSearch,
       fetchConversationsList,
-    ]
+    ],
   );
 
   const handleSendMessage = useCallback(
@@ -786,6 +811,7 @@ export function JabzenUniverse() {
         const data = (await response.json()) as {
           configured?: boolean;
           code?: string;
+          truncated?: boolean;
           reply?: string;
           provider?: string;
           model?: string;
@@ -799,11 +825,11 @@ export function JabzenUniverse() {
             id: `sys-${Date.now()}`,
             role: "assistant",
             content: data.reply || data.message || data.error || `HTTP ${response.status}`,
-            status: response.ok ? "completed" : "error",
+            status: response.ok ? (data.truncated ? "interrupted" : "completed") : "error",
             timestamp: data.reply && data.provider ? `${data.provider}` : "System Notice",
           },
         ]);
-        setCoreState(response.ok ? "completed" : "attention");
+        setCoreState(response.ok && !data.truncated ? "completed" : "attention");
       } catch {
         setAiProviderStatus("unreachable");
         setMessages((prev) => [
@@ -1225,26 +1251,33 @@ export function JabzenUniverse() {
     }
   };
 
-  const handleToggleMemoryConsent = async (granted: boolean) => {
-    setMemoryLearningConsent(granted);
-    if (!session.authenticated) return;
-    await fetch("/api/consents", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        workspaceId: activeWorkspaceId,
-        consentScope: "memory_learning",
-        granted,
-      }),
-    });
-    setMemoryNotice(
-      granted
-        ? "Consent granted: JABZEN can suggest helpful memories for your approval."
-        : "Consent paused: JABZEN will not suggest automatic memory proposals."
-    );
+  const handleToggleMemoryConsent = async (granted: boolean, evolution = false) => {
+    if (!session.authenticated || !activeWorkspaceId) return;
+    try {
+      const res = await fetch("/api/consents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          workspaceId: activeWorkspaceId,
+          consentScope: evolution ? "evolution_learning" : "memory_learning",
+          granted,
+        }),
+      });
+      if (!res.ok) throw new Error();
+      const state = await fetch("/api/consents?workspaceId=" + activeWorkspaceId);
+      if (!state.ok) throw new Error();
+      const effective = await state.json();
+      setMemoryLearningConsent(effective.memory === true);
+      setEvolutionConsent(effective.evolution === true);
+      setMemoryNotice("Consent settings refreshed.");
+    } catch {
+      setMemoryNotice("Unable to confirm consent. Refresh and check before continuing.");
+    }
   };
 
   const handleDeleteMemory = async (id: string) => {
+    const item = memories.find((m) => m.id === id);
+    if (!item || !window.confirm("Delete this saved memory? " + item.title)) return;
     if (session.authenticated && activeWorkspaceId) {
       const res = await fetch(
         `/api/memories?id=${encodeURIComponent(id)}&workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
@@ -1517,6 +1550,7 @@ export function JabzenUniverse() {
         memoryRetrievalMode={memoryRetrievalMode}
         embeddingConfig={embeddingConfig}
         memoryLearningConsent={memoryLearningConsent}
+        evolutionConsent={evolutionConsent}
         memoryNotice={memoryNotice}
         onDismissMemoryNotice={() => setMemoryNotice(null)}
         onAddMemory={handleAddMemory}

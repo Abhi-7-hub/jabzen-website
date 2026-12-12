@@ -1,3 +1,4 @@
+import { inspectSensitiveMemoryContent } from "@/lib/ai/embeddings/credential-guard";
 import { getServerEnv } from "@/lib/env";
 import {
   buildCognitiveSystemPrompt,
@@ -153,6 +154,18 @@ export async function runAiCompletion(
   }
 
   const systemPrompt = buildJabzenSystemPrompt(req, extra);
+  if (
+    [systemPrompt, ...req.messages.map((m) => m.content)].some(
+      (s) => !inspectSensitiveMemoryContent(s).safe,
+    )
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      code: "invalid_request",
+      message: "Remove credentials or start a clean conversation.",
+    };
+  }
   const result = await adapter.complete(
     {
       ...req,
@@ -167,21 +180,15 @@ export async function runAiCompletion(
 
 export async function runAiStreaming(
   req: AiCompletionRequest,
-  clientKey: string,
   callbacks: AiStreamCallbacks,
   signal?: AbortSignal,
-  extra?: ContextPromptAdditions
+  extra?: ContextPromptAdditions,
 ): Promise<AiOrchestrationResult> {
   const env = getServerEnv();
 
-  if (!isWithinRateLimit(clientKey, env.AI_RATE_LIMIT_PER_MINUTE)) {
-    return {
-      ok: false,
-      status: 429,
-      code: "rate_limited",
-      message: "Rate limit exceeded. Please wait a moment before sending another prompt.",
-    };
-  }
+  // The authenticated route admits the request before the atomic turn claim.
+  if (signal?.aborted)
+    return { ok: false, status: 504, code: "provider_timeout", message: "Generation stopped." };
 
   const adapter = selectActiveAdapter();
   if (!adapter) {
@@ -189,12 +196,23 @@ export async function runAiStreaming(
       ok: false,
       status: 503,
       code: "configuration_required",
-      message:
-        "No server-side AI provider is configured yet. JABZEN never simulates fake AI responses.",
+      message: "No server-side AI provider is configured yet. JABZEN never simulates fake AI responses.",
     };
   }
 
   const systemPrompt = buildJabzenSystemPrompt(req, extra);
+  if (
+    [systemPrompt, ...req.messages.map((m) => m.content)].some(
+      (s) => !inspectSensitiveMemoryContent(s).safe,
+    )
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      code: "invalid_request",
+      message: "Remove credentials or start a clean conversation.",
+    };
+  }
   const fullReq: AiCompletionRequest = {
     ...req,
     messages: [{ role: "system", content: systemPrompt }, ...req.messages],
@@ -202,7 +220,7 @@ export async function runAiStreaming(
 
   const result = adapter.streamComplete
     ? await adapter.streamComplete(fullReq, Math.max(env.AI_TIMEOUT_MS, 45000), callbacks, signal)
-    : await adapter.complete(fullReq, env.AI_TIMEOUT_MS).then((res) => {
+    : await adapter.complete(fullReq, env.AI_TIMEOUT_MS, signal).then((res) => {
         if (res.ok && res.reply) callbacks.onDelta(res.reply);
         return res;
       });

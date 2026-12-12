@@ -213,6 +213,7 @@ export async function assembleAuthorizedContext(input: {
   userId: string;
   workspaceId: string;
   conversationId: string;
+  before?: string;
   excludeMessageIds?: string[];
   currentQuery: string;
   scheduleBackgroundTask?: (task: Promise<unknown>) => void;
@@ -231,11 +232,7 @@ export async function assembleAuthorizedContext(input: {
     classifyInputIntent([{ role: "user", content: currentQuery }]) === "casual_greeting";
 
   const [wsRes, preferences, historyRes, searchRes] = await Promise.all([
-    supabase
-      .from("workspaces")
-      .select("id, name, type")
-      .eq("id", workspaceId)
-      .maybeSingle(),
+    supabase.from("workspaces").select("id, name, type").eq("id", workspaceId).maybeSingle(),
     loadUserPreferencesSafe(supabase, userId),
     supabase
       .from("conversation_messages")
@@ -243,6 +240,7 @@ export async function assembleAuthorizedContext(input: {
       .eq("conversation_id", conversationId)
       .eq("workspace_id", workspaceId)
       .eq("user_id", userId)
+      .lt("created_at", input.before ?? new Date().toISOString())
       .order("created_at", { ascending: false })
       .limit(24),
     searchWorkspaceMemories({

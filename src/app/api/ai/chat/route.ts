@@ -1,3 +1,4 @@
+import { inspectSensitiveMemoryContent } from "@/lib/ai/embeddings/credential-guard";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { runAiCompletion } from "@/lib/ai/orchestrator";
@@ -39,6 +40,16 @@ export async function POST(request: Request) {
     );
   }
 
+  if (
+    [parsed.data.message, ...parsed.data.history.map((m) => m.content)].some(
+      (s) => !inspectSensitiveMemoryContent(s).safe,
+    )
+  ) {
+    return NextResponse.json(
+      { error: "Remove sensitive credentials before submitting." },
+      { status: 400 },
+    );
+  }
   const session = await getVerifiedSession();
 
   // Security gate: when Supabase Auth is configured, require a signed-in user so

@@ -9,7 +9,11 @@ export const openaiProvider: AiProviderAdapter = {
     return Boolean(env.OPENAI_API_KEY);
   },
 
-  async complete(req: AiCompletionRequest, timeoutMs: number): Promise<AiOrchestrationResult> {
+  async complete(
+    req: AiCompletionRequest,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ): Promise<AiOrchestrationResult> {
     const env = getServerEnv();
     const apiKey = env.OPENAI_API_KEY || "";
     const baseUrl = (env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
@@ -34,7 +38,7 @@ export const openaiProvider: AiProviderAdapter = {
           "Content-Type": "application/json",
           Authorization: `Bearer ${apiKey}`,
         },
-        signal: controller.signal,
+        signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
         body: JSON.stringify({
           model,
           messages: req.messages,
@@ -62,7 +66,7 @@ export const openaiProvider: AiProviderAdapter = {
       }
 
       const data = (await response.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
+        choices?: Array<{ finish_reason?: string; message?: { content?: string } }>;
         usage?: {
           prompt_tokens?: number;
           completion_tokens?: number;
@@ -85,6 +89,13 @@ export const openaiProvider: AiProviderAdapter = {
         provider: "openai",
         model,
         reply,
+        finishReason:
+          data.choices?.[0]?.finish_reason === "stop"
+            ? "STOP"
+            : data.choices?.[0]?.finish_reason === "length"
+              ? "MAX_TOKENS"
+              : "STREAM_INTERRUPTED",
+        truncated: data.choices?.[0]?.finish_reason !== "stop",
         usage: {
           inputTokens: data.usage?.prompt_tokens,
           outputTokens: data.usage?.completion_tokens,

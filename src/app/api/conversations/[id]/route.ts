@@ -79,7 +79,14 @@ export async function GET(
     return NextResponse.json({ error: "Unable to load conversation messages." }, { status: 500 });
   }
 
-  return NextResponse.json({ conversation, messages: messages ?? [] });
+  return NextResponse.json({
+    conversation,
+    messages: (messages ?? []).map((m) => {
+      const started = Date.parse(m.metadata?.started ?? m.created_at);
+      if (m.status !== "streaming" || Date.now() - started < 90000) return m;
+      return { ...m, status: m.metadata?.prior || "interrupted" };
+    }),
+  });
 }
 
 export async function PATCH(

@@ -9,7 +9,11 @@ export const ollamaProvider: AiProviderAdapter = {
     return Boolean(env.OLLAMA_BASE_URL && env.OLLAMA_MODEL);
   },
 
-  async complete(req: AiCompletionRequest, timeoutMs: number): Promise<AiOrchestrationResult> {
+  async complete(
+    req: AiCompletionRequest,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ): Promise<AiOrchestrationResult> {
     const env = getServerEnv();
     const baseUrl = (env.OLLAMA_BASE_URL || "").replace(/\/$/, "");
     const model = env.OLLAMA_MODEL || "";
@@ -30,7 +34,7 @@ export const ollamaProvider: AiProviderAdapter = {
       const response = await fetch(`${baseUrl}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
+        signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
         body: JSON.stringify({
           model,
           stream: false,
@@ -52,6 +56,8 @@ export const ollamaProvider: AiProviderAdapter = {
       }
 
       const data = (await response.json()) as {
+        done?: boolean;
+        done_reason?: string;
         message?: { content?: string };
         prompt_eval_count?: number;
         eval_count?: number;
@@ -72,6 +78,13 @@ export const ollamaProvider: AiProviderAdapter = {
         provider: "ollama",
         model,
         reply,
+        finishReason:
+          data.done_reason === "length"
+            ? "MAX_TOKENS"
+            : data.done && (!data.done_reason || data.done_reason === "stop")
+              ? "STOP"
+              : "STREAM_INTERRUPTED",
+        truncated: !data.done || Boolean(data.done_reason && data.done_reason !== "stop"),
         usage: {
           inputTokens: data.prompt_eval_count,
           outputTokens: data.eval_count,
