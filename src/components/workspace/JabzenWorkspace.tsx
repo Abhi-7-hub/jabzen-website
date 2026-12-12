@@ -1,5 +1,6 @@
 "use client";
 
+import { AppShortcuts } from "./AppShortcuts";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
@@ -276,10 +277,19 @@ export function JabzenWorkspace({
   const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
   const [correctingTurnId, setCorrectingTurnId] = useState<string | null>(null);
   const [correctionDraft, setCorrectionDraft] = useState("");
+  const [linkFailed, setLinkFailed] = useState(false);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const fragment = new URLSearchParams(url.hash.slice(1));
+    if (fragment.get("error_code") === "otp_expired" || url.searchParams.has("authError") || url.searchParams.has("error_code")) {
+      setLinkFailed(true);
+      setAuthNotice("Invalid or expired sign-in link. Request a new link and open it once in this browser.");
+    }
+  }, []);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    if (messages.length) messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, isSending]);
 
   useEffect(() => {
@@ -374,7 +384,8 @@ export function JabzenWorkspace({
         if (error) {
           setAuthNotice(error.message);
         } else {
-          setAuthNotice("Magic link sent. Check your inbox and open the link to complete sign-in.");
+          setLinkFailed(false);
+          setAuthNotice("Open the newest link once in this browser. Earlier links may have expired.");
         }
       } else {
         const { error } = await supabase.auth.signInWithPassword({
@@ -453,7 +464,7 @@ export function JabzenWorkspace({
       {open && (
       <div className="glass-surface w-full h-[88dvh] max-h-[800px] rounded-3xl flex flex-col overflow-hidden shadow-2xl">
         {/* Minimal Workspace Top Bar */}
-        <header className="px-4 sm:px-6 h-14 border-b border-slate-800/70 flex items-center justify-between gap-3 shrink-0">
+        <header className="px-3 sm:px-6 min-h-14 py-2 flex-wrap border-b border-slate-800/70 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <JabzenLogo size={24} showWordmark={false} />
             <h1 id="workspace-title" className="font-display text-sm font-semibold tracking-wide text-slate-100">
@@ -466,7 +477,7 @@ export function JabzenWorkspace({
             <button
               type="button"
               onClick={() => setActivePanel("settings")}
-              className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/70 px-2.5 py-0.5 font-mono text-[10px] text-slate-300 hover:border-indigo-400/40"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/70 px-2.5 py-0.5 font-mono text-[10px] text-slate-300 hover:border-indigo-400/40"
               title="Account & Tenant Security"
             >
               <ShieldCheck
@@ -478,7 +489,7 @@ export function JabzenWorkspace({
                       : "text-slate-500"
                 }`}
               />
-              <span className="truncate max-w-[140px]">
+              <span className="truncate max-w-[100px] sm:max-w-[140px]">
                 {session.authenticated
                   ? activeWorkspace?.name || session.email || "Signed In"
                   : session.supabaseConfigured
@@ -488,7 +499,7 @@ export function JabzenWorkspace({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <div className="flex rounded-full border border-slate-800 bg-[#050814] p-0.5 text-[10px] sm:text-[11px]">
               <button
                 type="button"
@@ -518,7 +529,7 @@ export function JabzenWorkspace({
               type="button"
               onClick={() => setModuleTrayOpen((v) => !v)}
               aria-expanded={moduleTrayOpen}
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/80 px-3 py-1.5 text-xs text-slate-200 hover:border-indigo-400/40 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/80 px-3 max-[380px]:px-1.5 py-1.5 text-xs text-slate-200 hover:border-indigo-400/40 transition-colors"
             >
               <Layers className="h-3.5 w-3.5 text-indigo-300" />
               <span>{currentPanelMeta?.label || "Conversation"}</span>
@@ -528,7 +539,7 @@ export function JabzenWorkspace({
               type="button"
               onClick={() => dialogRef.current?.close()}
               aria-label="Return to Galaxy Core"
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/80 px-3 py-1.5 text-xs text-slate-300 hover:text-white hover:border-indigo-400/40 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/80 px-3 max-[380px]:px-1.5 py-1.5 text-xs text-slate-300 hover:text-white hover:border-indigo-400/40 transition-colors"
             >
               <Minimize2 className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Core</span>
@@ -589,22 +600,22 @@ export function JabzenWorkspace({
           )}
 
           {activePanel === "conversation" && (
-            <div className="h-full flex flex-col justify-between gap-3">
+            <div className={`relative h-full flex flex-col gap-3 ${historyOpen && session.authenticated ? "lg:pl-[19rem]" : ""}`}>
               {/* Minimal Conversation Status & Controls Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 font-mono shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono shrink-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span>
-                    SCOPE: {activeWorkspace ? `${activeWorkspace.name} (${activeWorkspace.type})` : scope === "personal" ? "Personal" : "Professional · IGPL"}
+                    {activeWorkspace ? activeWorkspace.name : scope === "personal" ? "Personal" : "Professional · IGPL"}
                   </span>
                   {session.authenticated && (
                     <span className="text-emerald-400/90">
-                      · {activeConversationId ? "Saved" : "Ready"}
+                      · {activeConversationId ? "Chat history" : "New chat"}
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <span className="hidden sm:inline">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="hidden xl:inline">
                     {aiProviderStatus === "available"
                       ? `AI Available · ${aiModel || "Verified"}`
                       : aiProviderStatus === "quota_exceeded"
@@ -650,7 +661,9 @@ export function JabzenWorkspace({
 
               {/* Contextual Workspace Conversation History Panel */}
               {historyOpen && session.authenticated && (
-                <div className="rounded-2xl border border-slate-800 bg-[#050814]/95 p-3 space-y-2 shrink-0 max-h-56 overflow-y-auto">
+                <div className="rounded-2xl border border-slate-800 bg-[#050814]/95 p-3 space-y-2 shrink-0 max-h-[32%] overflow-y-auto lg:absolute lg:inset-y-0 lg:left-0 lg:w-72 lg:max-h-full">
+                  <div className="flex justify-between items-center text-sm text-white">History<button aria-label="Close history" onClick={()=>setHistoryOpen(false)}><X size={18}/></button></div>
+                  <AppShortcuts compact/>
                   <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5">
                     <Search className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                     <label htmlFor="conv-search" className="sr-only">
@@ -754,7 +767,7 @@ export function JabzenWorkspace({
               <div className="flex-1 space-y-3 overflow-y-auto pr-1 min-h-0">
                 {session.supabaseConfigured && !session.authenticated && (
                   <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200">
-                    <span>Sign in required before AI requests can consume server API quota or save conversation history.</span>
+                    <span>{linkFailed ? "Sign-in link failed. Request a new link in this browser." : "Sign in to chat and save your history."}</span>
                     <button
                       type="button"
                       onClick={() => setActivePanel("settings")}
@@ -766,18 +779,19 @@ export function JabzenWorkspace({
                 )}
 
                 {messages.length === 0 ? (
-                  <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 text-xs sm:text-sm text-slate-400 leading-relaxed">
-                    {session.authenticated
-                      ? `Ready in ${activeWorkspace?.name || "Workspace"}. Start a conversation — messages stream in real time and save securely to PostgreSQL.`
-                      : "Minimal conversation workspace active. Sign in under Account & Security to stream responses and save persistent workspace conversations."}
-                  </div>
+                  <section className="flex min-h-full flex-col items-center justify-center gap-5 max-[380px]:gap-2 max-[380px]:py-2 rounded-3xl bg-[radial-gradient(ellipse_at_top,#172953,transparent_70%)] py-6 text-center">
+                    <BrainCircuit className="text-sky-300" size={36}/>
+                    <h2 className="text-2xl max-[380px]:text-xl sm:text-3xl font-semibold tracking-tight text-white">What’s on your mind?</h2>
+                    <p className="text-xs text-slate-400">Quick links · Open in a new tab</p>
+                    <AppShortcuts/>
+                  </section>
                 ) : (
                   messages.map((turn) => (
                     <div
                       key={turn.id}
-                      className={`rounded-2xl px-4 py-3 text-sm leading-relaxed max-w-[90%] ${
+                      className={`rounded-2xl px-4 py-3 text-sm leading-relaxed w-fit max-w-[94%] sm:max-w-[80%] [overflow-wrap:anywhere] sm:text-base sm:leading-7 ${
                         turn.role === "user"
-                          ? "ml-auto bg-indigo-600/20 border border-indigo-400/30 text-slate-100"
+                          ? "ml-auto bg-blue-600/20 border border-blue-400/30 text-slate-100"
                           : "mr-auto bg-slate-900/75 border border-slate-800/90 text-slate-300"
                       }`}
                     >
@@ -904,13 +918,14 @@ export function JabzenWorkspace({
                     </div>
                   ))
                 )}
+                {isSending && <div role="status" className="text-xs text-yellow-300">Responding…</div>}
                 <div ref={messagesEndRef} />
               </div>
 
               <div className="space-y-2 pt-2 border-t border-slate-800/60 shrink-0">
                 {memoryNotice && (
                   <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-400/30 bg-indigo-950/30 px-3 py-1.5 text-xs text-indigo-100">
-                    <span>{memoryNotice}</span>
+                    <span role="status" className={/^(Saved |Already remembered|Approved & saved)/.test(memoryNotice) ? "text-emerald-300" : /failed|could not|blocked|unable/i.test(memoryNotice) ? "text-red-300" : "text-yellow-200"}>{memoryNotice}</span>
                     <button
                       type="button"
                       onClick={onDismissMemoryNotice}
@@ -957,7 +972,7 @@ export function JabzenWorkspace({
                     onSendMessage(input);
                     setInput("");
                   }}
-                  className="flex items-center gap-2 rounded-2xl border border-slate-700/80 bg-[#040712] px-3 py-2 focus-within:border-indigo-400/50 transition-colors"
+                  className="flex items-center gap-2 rounded-2xl border border-slate-700/80 bg-slate-900 px-4 py-3 focus-within:border-blue-400 transition-colors"
                 >
                   <label htmlFor="workspace-chat-input" className="sr-only">
                     Message JABZEN
@@ -968,7 +983,7 @@ export function JabzenWorkspace({
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     placeholder="Message JABZEN..."
-                    className="flex-1 bg-transparent text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                    className="min-w-0 flex-1 bg-transparent text-base text-slate-100 placeholder:text-slate-400 focus:outline-none"
                   />
                   <button
                     type="button"
@@ -1138,7 +1153,7 @@ export function JabzenWorkspace({
 
               {memoryNotice && (
                 <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-400/30 bg-indigo-950/30 px-3 py-2 text-xs text-indigo-100">
-                  <span>{memoryNotice}</span>
+                  <span role="status" className={/^(Saved |Already remembered|Approved & saved)/.test(memoryNotice) ? "text-emerald-300" : /failed|could not|blocked|unable/i.test(memoryNotice) ? "text-red-300" : "text-yellow-200"}>{memoryNotice}</span>
                   <button
                     type="button"
                     onClick={onDismissMemoryNotice}

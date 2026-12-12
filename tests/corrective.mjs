@@ -220,3 +220,16 @@ test("provider requires STOP, preserves split UTF-8, rejects damaged and blocked
   }
   assert.equal(fetch.mock.callCount(), 5);
 });
+
+import {searchWorkspaceMemories as recall} from "../src/lib/ai/memory-retrieval.ts";
+test("chat recall finds confirmed scoped facts without embeddings across languages", async()=>{
+  for(const query of ["Which color do I prefer?", "Mera favourite colour kya hai?", "मेरा पसंदीदा रंग क्या है?", "Mere liye kaunsa rang sahi hai?"]){
+    const filters = {};
+    const row={id:"x",title:"Preference",content:"My favourite colour is midnight blue.",confirmation_status:"confirmed",category:"confirmed_fact"};
+    const db={rpc:async()=>({data:[]}),from:()=>db,select:()=>db,eq:(k,v)=>{filters[k]=v; return db},or:s=>{if(s.includes("ilike"))assert.match(s,/colour/);return db},order:()=>db,limit:async()=>({data:[row]})};
+    const params={supabase:db,userId:"u",workspaceId:"p",query,skipSemanticEmbedding:true};
+    assert.equal((await recall(params)).memories.length,0);
+    assert.equal((await recall({...params,chatRecall:true})).memories[0].content,row.content);
+    assert.deepEqual(filters,{workspace_id:"p",owner_id:"u",confirmation_status:"confirmed"});
+  }
+});

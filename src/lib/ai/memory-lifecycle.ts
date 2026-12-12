@@ -584,7 +584,7 @@ export async function handleConversationalMemoryAction(input: {
         action,
         summary: res.duplicate
           ? `Already remembered: "${res.memory.title}"`
-          : `Saved to memory (${res.memory.embedding_status ?? "indexed"}): "${res.memory.title}"`,
+          : `Saved to memory (${res.memory.embedding_status ?? "pending"}): "${res.memory.title}"`,
         memory: res.memory,
       },
       systemFactNote: `<memory_action_result status="${action}" id="${res.memory.id}" category="${res.memory.category}" embedding_status="${res.memory.embedding_status ?? "pending"}">Database verified: this user-confirmed memory is now stored in the active workspace (${res.memory.title}).</memory_action_result>`,

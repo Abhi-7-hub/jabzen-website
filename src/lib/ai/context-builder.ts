@@ -248,6 +248,7 @@ export async function assembleAuthorizedContext(input: {
       userId,
       workspaceId,
       query: currentQuery,
+      chatRecall: true,
       matchCount: 6,
       minSimilarity: 0.4,
       markRetrieved: true,

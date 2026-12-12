@@ -169,6 +169,7 @@ export async function searchWorkspaceMemories(input: {
   matchCount?: number;
   minSimilarity?: number;
   markRetrieved?: boolean;
+  chatRecall?: boolean;
   skipSemanticEmbedding?: boolean;
   scheduleBackgroundTask?: (task: Promise<unknown>) => void;
 }): Promise<MemorySearchResponse> {
@@ -222,6 +223,26 @@ export async function searchWorkspaceMemories(input: {
       lexical_score: Number(row.lexical_score ?? 0),
       combined_score: Number(row.combined_score ?? 0),
     }));
+
+    // plainto_tsquery ANDs every word. A conversational question can miss
+    // confirmed facts when embeddings are unavailable or below threshold.
+    const aliases = input.chatRecall ? recallAliases(trimmedQuery) : [];
+    if (aliases.length && !mapped.some(m => m.confirmation_status === "confirmed" &&
+        extractTerms(m.content).some(word => aliases.includes(word)))) {
+      let lookup = supabase.from("memory_records")
+        .select("id, workspace_id, owner_id, category, title, content, source, confidence, confirmation_status, visibility, retention_policy, created_at, updated_at")
+        .eq("workspace_id", workspaceId).eq("owner_id",userId)
+        .eq("confirmation_status","confirmed")
+        .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+        .or(aliases.map(word => `content.ilike.*${word}*`).join(","))
+        .order("updated_at",{ascending:false}).limit(20);
+      if(category) lookup=lookup.eq("category",category);
+      const {data} = await lookup;
+      const hits = (data ?? []).filter(row=>extractTerms(row.content).some(word=>aliases.includes(word)))
+        .slice(0,2).map(row=>({...row,semantic_similarity:0, lexical_score:1, combined_score:1}));
+      mapped.unshift(...hits);
+      mapped.splice(matchCount);
+    }
 
     const { deduped, conflictDetected } = deduplicateAndDetectConflicts(mapped);
 
@@ -298,4 +319,17 @@ export async function searchWorkspaceMemories(input: {
       : embeddingNotice,
     conflictDetected,
   };
+}
+
+// Only use fixed topic aliases in PostgREST filters, never raw user text.
+const topics = [
+  ["colour","color","rang","रंग","रङ्ग"],
+  ["email","emails","mail","ईमेल"],
+  ["language","bhasha","भाषा"],
+  ["food","khana","खाना"],
+  ["city","shahar","shehar","शहर"],
+];
+export function recallAliases(query:string) {
+  const terms = new Set(extractTerms(query));
+  return topics.filter(group=>group.some(word=>terms.has(word))).flat();
 }

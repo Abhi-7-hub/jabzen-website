@@ -256,6 +256,7 @@ export function JabzenUniverse() {
     if (wsType) setScope(wsType);
     setActiveConversationId(null);
     setConversations([]);
+    setMemoryNotice(null);
     setMessages([]);
     loadedWsRef.current = null;
   }, [activeWorkspaceId]);
@@ -331,6 +332,7 @@ export function JabzenUniverse() {
         setAuditLogs([]);
         setConversations([]);
         setActiveConversationId(null);
+        setMemoryNotice(null);
         setMessages([]);
         loadedWsRef.current = null;
       }
@@ -422,6 +424,7 @@ export function JabzenUniverse() {
             await loadConversationMessages(convList[0].id, activeWorkspaceId);
           } else {
             setActiveConversationId(null);
+            setMemoryNotice(null);
             setMessages([]);
           }
         }
@@ -511,6 +514,7 @@ export function JabzenUniverse() {
         ]);
       }
 
+      setMemoryNotice(null);
       setIsSending(true);
       setCoreState("thinking");
 
@@ -794,6 +798,7 @@ export function JabzenUniverse() {
         ...prev,
         { id: `u-${Date.now()}`, role: "user", content: trimmed, timestamp: "Now", status: "completed" },
       ]);
+      setMemoryNotice(null);
       setIsSending(true);
       setCoreState("thinking");
 
@@ -891,6 +896,7 @@ export function JabzenUniverse() {
   const handleNewConversation = useCallback(() => {
     if (isSending) return;
     setActiveConversationId(null);
+    setMemoryNotice(null);
     setMessages([]);
   }, [isSending]);
 
@@ -931,6 +937,7 @@ export function JabzenUniverse() {
             await loadConversationMessages(list[0].id, activeWorkspaceId);
           } else {
             setActiveConversationId(null);
+            setMemoryNotice(null);
             setMessages([]);
           }
         }

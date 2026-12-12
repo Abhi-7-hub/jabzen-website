@@ -330,6 +330,22 @@ try {
     `New conversation should recall cross-conversation memory, got: ${recallText}`,
   );
 
+  const color = await streamChat(authA.jar, {
+    workspaceId: personalWsA.id,
+    message: "Remember that my favourite colour is midnight blue.",
+    language: "en",
+    clientRequestId: `p6-color-${stamp}`,
+  });
+  assert.ok(color.memoryEvents.some((e) => e.action === "saved"));
+  for (const [i, message] of ["Which color do I prefer?", "Mera pasandida rang kya hai?", "मेरा पसंदीदा रंग क्या है?"].entries()) {
+    const fresh = await streamChat(authA.jar, {
+      workspaceId: personalWsA.id, message, language: "auto",
+      clientRequestId: `p6-color-${i}-${stamp}`,
+    });
+    assert.equal(fresh.status, 200);
+    assert.match(fresh.deltas.join(""), /midnight blue|मिडनाइट ब्लू|मध्यरात्रि नीला/i);
+  }
+
   // A document edit must not invoke a destructive memory action.
   const edit = await streamChat(authA.jar, {
     workspaceId: proWsA.id,
