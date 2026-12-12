@@ -228,6 +228,28 @@ try {
     `   -> Created memory status=${mem1.embedding_status ?? "phase4_fallback"}, model=${mem1.embedding_model ?? "none"}`,
   );
 
+  // A stale tab must never delete an edited record.
+  const sample = await apiJson(authA.jar, "/api/memories", {
+    method: "POST", body: JSON.stringify({
+      workspaceId: personalWsA.id, category: "preference", title: "Version check", content: "Use short headings."
+    }),
+  });
+  assert.equal(sample.status, 201);
+  const snapshot = sample.json.memory;
+  const pathToDelete = `/api/memories?id=${snapshot.id}&workspaceId=${personalWsA.id}`;
+  const remove = (version) => apiJson(authA.jar, pathToDelete, {
+    method: "DELETE", headers: version ? { "If-Match": `"${version}"` } : {},
+  });
+  assert.equal((await remove()).status, 428);
+  const edited = await apiJson(authA.jar, "/api/memories", {
+    method: "PATCH", body: JSON.stringify({
+      workspaceId: personalWsA.id, id: snapshot.id, content: "Use short numbered headings."
+    }),
+  });
+  assert.equal(edited.status, 200);
+  assert.equal((await remove(snapshot.updated_at)).status, 412);
+  assert.equal((await remove(edited.json.memory.updated_at)).status, 200);
+
   // Duplicate attempt
   const dupAttempt = await apiJson(authA.jar, "/api/memories", {
     method: "POST",

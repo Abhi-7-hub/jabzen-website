@@ -166,6 +166,14 @@ export async function DELETE(request: Request) {
     );
   }
 
+  // Match the exact snapshot the user confirmed, including Postgres microseconds.
+  const version = request.headers.get("If-Match")?.match(
+    /^"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2}))"$/,
+  )?.[1];
+  if (!version || !Number.isFinite(Date.parse(version))) {
+    return NextResponse.json({ error: "Refresh the memory before deletion." }, { status: 428 });
+  }
+
   const membership = await requireWorkspaceMembership(
     auth.supabase,
     auth.user.id,
@@ -177,6 +185,7 @@ export async function DELETE(request: Request) {
   const { data, error } = await auth.supabase
     .from("memory_records")
     .delete()
+    .eq("updated_at", version)
     .eq("id", parsedId.data)
     .eq("workspace_id", parsedWsId.data)
     .eq("owner_id", auth.user.id)
@@ -187,13 +196,14 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "Unable to delete memory record." }, { status: 500 });
   }
   if (!data) {
-    return NextResponse.json({ error: "Memory record not found or forbidden." }, { status: 404 });
+    return NextResponse.json({ error: "Memory changed or unavailable. Refresh before retrying." }, { status: 412 });
   }
 
   await recordAuditEvent(auth.supabase, {
     userId: auth.user.id,
     workspaceId: parsedWsId.data,
     action: "memory.deleted",
+    metadata: { via: "memory_delete_api" },
     resourceType: "memory_record",
     resourceId: data.id,
   });

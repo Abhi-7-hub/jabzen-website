@@ -112,3 +112,10 @@ Owner-authorized Codex implementation on `codex/phase-7-corrective` from `9a5fac
 Migration `0009_phase7_corrective.sql` requires 0001–0008. It adds two caller-RLS functions and a lookup index. Only local test databases have received it. Obtain separate approval for remote application before switching application versions. Without the functions, streaming and evolution transitions fail closed. To back out, restore the earlier app first and leave the additive objects dormant. Review removal of the two functions and index separately. No historical data cleanup is included.
 
 Outstanding evidence includes actual provider quality, multilingual browser checks, deployment-time cancellation, production credentials and signup settings. Obtain owner acceptance before Phase 8.
+
+### Phase 7 corrective branch checkpoint — 2026-12-12
+
+- `codex/phase-7-corrective` follows `ad05653` and `1a50eb7`. Migration 0009 and the workspace shortcut release were deployed separately from main. App links open external sites without OAuth or delegated actions.
+- For missing recall, distinguish chat history, successful memory writes, retrieval and subsequent deletion. Check the scoped audit trail before diagnosing an embedding failure. Never restore forgotten data from chat history automatically.
+- DELETE /api/memories requires If-Match with the quoted, unmodified updated_at from the displayed record. A missing version returns 428. A stale or unavailable record returns 412. Refresh and review before confirming again. Retrieval metadata updates can also invalidate a version. Successful API deletes use audit via=memory_delete_api. The exact-title conversational route uses via=conversation_forget_command.
+- Acceptance remains open for signed-in production model responses, verified creator configuration, key rotation evidence and owner sign-off. Local provider fixtures do not establish live response quality. Keep Phase 8 gated.

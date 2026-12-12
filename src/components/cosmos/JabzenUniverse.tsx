@@ -1284,17 +1284,24 @@ export function JabzenUniverse() {
 
   const handleDeleteMemory = async (id: string) => {
     const item = memories.find((m) => m.id === id);
-    if (!item || !window.confirm("Delete this saved memory? " + item.title)) return;
+    if (!item) return;
+    if (session.authenticated && (!activeWorkspaceId || !item.updatedAt)) {
+      setMemoryNotice("Refresh the workspace before deleting this memory.");
+      return;
+    }
+    if (!window.confirm("Permanently delete this memory? Chat history will remain.\n\n" + item.title)) return;
     if (session.authenticated && activeWorkspaceId) {
       const res = await fetch(
         `/api/memories?id=${encodeURIComponent(id)}&workspaceId=${encodeURIComponent(activeWorkspaceId)}`,
-        { method: "DELETE" }
+        { method: "DELETE", headers: { "If-Match": `"${item.updatedAt}"` } }
       );
       if (res.ok) {
         setMemories((prev) => prev.filter((m) => m.id !== id));
         setMemoryNotice("Memory and vector removed; original conversation messages stay intact.");
       } else {
-        setDbErrorNotice("Unable to delete memory record.");
+        setMemoryNotice(res.status === 412 || res.status === 428
+          ? "Memory changed or unavailable. Refresh the page and review it before deleting."
+          : "Unable to delete memory record.");
       }
       return;
     }
