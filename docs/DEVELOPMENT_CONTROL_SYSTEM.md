@@ -89,10 +89,11 @@ Verified on live `https://jabzen.com` (`9bfcfec`, `2026-12-10`) and local produc
 
 ---
 
-## 6. Codex Cloud / Autonomous Agent Protocol
+## 6. Codex Cloud / Autonomous Agent Handover Protocol
 
 1. **Before Coding Any New Phase:** Read `AGENTS.md`, `docs/JABZEN_MASTER_VISION.md`, `docs/DIGITAL_DNA_ARCHITECTURE.md`, and this Control System.
-2. **Pre-Phase 8 Gate:** Wait for explicit user confirmation that manual browser testing (`docs/MANUAL_BROWSER_TESTING.md`) is accepted before starting Phase 8.
-3. **Per-Change Mandatory Verification:** Always run all 4 unit suites, `typecheck`, `lint`, `npx eslint .`, `npm run build`, and verify `.next/static/` contains zero secrets (`sb_secret_`, `AIzaSy`, `AQ.`) before proposing deployment.
-4. **Live Testing Support:** `npm run verify:rls`, `verify:phase5`, `verify:phase6`, and `verify:phase7` accept `JABZEN_TEST_BASE_URL` (default `http://localhost:3000`, or staging/preview URLs) and automatically clean up synthetic test accounts.
-5. **Non-Negotiable Safety Locks:** Never mutate `core_dna`/`safety_dna`, never use `SUPABASE_SERVICE_ROLE_KEY` in request handlers, never modify DNS/Hostinger sites/`main`, and never activate billing.
+2. **Active Branch Baseline (`dev/phase-7-stabilization`):** P1/P2 stabilization fixes are verified at commit **`198c15a`** on `dev/phase-7-stabilization` (pushed to `origin/dev/phase-7-stabilization` without merging into `dev/phase-7-digital-dna` or `main`, and without deploying over live `9bfcfec`). Coordinate future Codex work from dedicated branches (`codex/*`) only after confirming current handover state.
+3. **Pre-Phase 8 Gate:** Wait for explicit user confirmation that key rotation (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `JABZEN_CREATOR_USER_ID`), `disable_signup: true`, production redeploy of `dev/phase-7-stabilization`, and manual browser testing (`docs/MANUAL_BROWSER_TESTING.md`) are accepted before starting Phase 8.
+4. **Per-Change Mandatory Verification:** Always run all 4 unit suites (`test:security` `8/8`, `test:phase5` `5/5`, `test:phase6` `5/5`, `test:phase7` `7/7`), `typecheck`, `lint`, `npx eslint .`, `npm run build`, and verify `.next/static/` contains zero leaked tokens (`sb_secret_<secret>`, `AIzaSy`, `AQ.Ab`) before proposing deployment.
+5. **Live Testing Support:** `npm run verify:rls`, `verify:phase5`, `verify:phase6`, and `verify:phase7` accept `JABZEN_TEST_BASE_URL` (default `http://localhost:3000`, or staging/preview URLs) and automatically clean up synthetic test accounts.
+6. **Non-Negotiable Safety Locks:** Never mutate `core_dna`/`safety_dna`, never use `SUPABASE_SERVICE_ROLE_KEY` in request handlers, never modify DNS/Hostinger sites/`main`, and never activate billing.
