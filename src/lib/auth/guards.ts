@@ -1,13 +1,41 @@
-import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getServerEnv } from "@/lib/env";
 import type { MemberRole } from "@/types/database";
 
 export type AuthContextResult =
   | { ok: true; supabase: SupabaseClient; user: User }
   | { ok: false; response: NextResponse };
 
-export async function requireAuthenticatedContext(): Promise<AuthContextResult> {
+// Opt in only on routes that explicitly pass the request. An invalid header
+// must never silently authenticate through a browser cookie instead.
+export async function requireAuthenticatedContext(request?: Request): Promise<AuthContextResult> {
+  const header = request?.headers.get("authorization");
+  if (header != null) {
+    const deny = (): AuthContextResult => ({
+      ok: false,
+      response: NextResponse.json(
+        { code: "unauthorized", message: "A valid Supabase user session is required." },
+        { status: 401, headers: { "WWW-Authenticate": "Bearer", "Cache-Control": "no-store" } },
+      ),
+    });
+    const token = header.length <= 8192 && /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(header)?.[1];
+    if (!token) return deny();
+    const { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: key } = getServerEnv();
+    if (!url || !key) {
+      return { ok: false, response: NextResponse.json({code:"supabase_not_configured"}, {status:503}) };
+    }
+    // The same user credential is verified by Auth and used by PostgREST for RLS.
+    const supabase = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: { headers: { Authorization: "Bearer " + token } },
+    });
+    const { data: { user }, error } = await supabase.auth.getUser(token);
+    if (error || !user || user.role !== "authenticated" || user.is_anonymous) return deny();
+    return { ok: true, supabase, user };
+  }
+
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
     return {

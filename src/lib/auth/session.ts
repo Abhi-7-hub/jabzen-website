@@ -28,10 +28,25 @@ export async function getVerifiedSession(): Promise<SessionStatus> {
     };
   }
 
+  const workspaces = await listVerifiedWorkspaces(supabase, user.id);
+
+  return {
+    supabaseConfigured: true,
+    authenticated: true,
+    userId: user.id,
+    email: user.email ?? null,
+    workspaces,
+  };
+}
+
+export async function listVerifiedWorkspaces(
+  supabase: import("@supabase/supabase-js").SupabaseClient,
+  userId: string,
+): Promise<DbWorkspaceSummary[]> {
   const { data: memberships } = await supabase
     .from("workspace_memberships")
     .select("role, workspaces ( id, name, slug, type )")
-    .eq("user_id", user.id);
+    .eq("user_id", userId);
 
   const workspaces: DbWorkspaceSummary[] = (memberships || [])
     .map((row) => {
@@ -52,11 +67,5 @@ export async function getVerifiedSession(): Promise<SessionStatus> {
     })
     .filter((w): w is DbWorkspaceSummary => w !== null);
 
-  return {
-    supabaseConfigured: true,
-    authenticated: true,
-    userId: user.id,
-    email: user.email ?? null,
-    workspaces,
-  };
+  return workspaces;
 }

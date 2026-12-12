@@ -81,7 +81,7 @@ async function signInWithCookieJar(email, password) {
   const signIn2 = await rlsClient.auth.signInWithPassword({ email, password });
   assert.ifError(signIn2.error);
 
-  return { jar, user: data.user, rlsClient };
+  return { jar, user: data.user, rlsClient, bearer: "Bearer " + signIn2.data.session.access_token };
 }
 
 async function apiJson(jar, route, options = {}) {
@@ -223,6 +223,35 @@ try {
   assert.equal(wsListA.status, 200);
   const personalWsA = wsListA.json.workspaces.find((w) => w.type === "personal");
   assert.ok(personalWsA, "User A should have an auto-created personal workspace");
+
+  // Native clients send the verified Supabase token without browser cookies.
+  const workspaceList = (Authorization, cookie) => fetch(baseUrl + "/api/workspaces", {
+    headers: { Authorization, ...(cookie ? { Cookie: cookie } : {}) },
+  });
+  const nativeList = await workspaceList(authA.bearer);
+  assert.equal(nativeList.status, 200);
+  assert.ok((await nativeList.json()).workspaces.some(w => w.id === personalWsA.id));
+  const otherList = await workspaceList(authB.bearer, authA.jar.header());
+  assert.equal(otherList.status, 200);
+  assert.ok(!(await otherList.json()).workspaces.some(w => w.id === personalWsA.id));
+  assert.equal((await workspaceList("Bearer invalid", authA.jar.header())).status, 401);
+  const nativeStream = (Authorization, cookie) => fetch(baseUrl + "/api/ai/chat/stream", {
+    method: "POST",
+    headers: { Authorization, "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) },
+    body: JSON.stringify({
+      workspaceId: personalWsA.id, message: "Namaste, kaise ho?", language: "hinglish",
+      clientRequestId: "native-" + stamp,
+    }),
+  });
+  assert.equal((await nativeStream("Bearer invalid", authA.jar.header())).status, 401);
+  assert.equal((await nativeStream(authB.bearer)).status, 403);
+  const native = await nativeStream(authA.bearer);
+  assert.equal(native.status, 200);
+  assert.match(native.headers.get("content-type"), /text\/event-stream/);
+  const events = await native.text();
+  assert.match(events, /event: meta[\s\S]*event: delta[\s\S]*event: done/);
+  assert.ok(!events.includes(authA.bearer.slice(7)));
+  console.log("Native workspace listing, auth precedence, isolation and SSE passed.");
 
   const proWsCreate = await apiJson(authA.jar, "/api/workspaces", {
     method: "POST",

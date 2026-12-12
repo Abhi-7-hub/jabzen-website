@@ -22,7 +22,7 @@ function sseFrame(event: string, data: unknown) {
 export async function POST(request: Request) {
   const stop = new AbortController();
   const signal = AbortSignal.any([request.signal, stop.signal, AbortSignal.timeout(51000)]);
-  const auth = await requireAuthenticatedContext();
+  const auth = await requireAuthenticatedContext(request);
   if (!auth.ok) return auth.response;
 
   let rawBody: unknown;

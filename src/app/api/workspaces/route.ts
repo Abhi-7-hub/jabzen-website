@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server";
 import { recordAuditEvent, requireAuthenticatedContext } from "@/lib/auth/guards";
-import { getVerifiedSession } from "@/lib/auth/session";
+import { listVerifiedWorkspaces } from "@/lib/auth/session";
 import { CreateWorkspaceSchema } from "@/lib/validation/phase4";
 
-export async function GET() {
-  const auth = await requireAuthenticatedContext();
+export async function GET(request: Request) {
+  const auth = await requireAuthenticatedContext(request);
   if (!auth.ok) return auth.response;
 
-  const session = await getVerifiedSession();
-  return NextResponse.json({
-    workspaces: session.workspaces,
-  });
+  const workspaces = await listVerifiedWorkspaces(auth.supabase, auth.user.id);
+  return NextResponse.json({ workspaces }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function POST(request: Request) {
