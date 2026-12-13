@@ -1,8 +1,11 @@
 # JABZEN AI — Permanent Development Control System
 
-**Last Updated:** 2026-12-12  
+**Last Updated:** 2026-12-13
+
+**Active candidate** — `codex/jabzen-release` combines the verified Android backend base `6a2c3b9` and [approved identity](DESIGN.md) from `2c59c30`. See [release evidence and gates](RELEASE_CANDIDATE.md). Earlier phase records below are historical.
+
 **Primary Development Agent:** **Antigravity** *(OpenAI Codex Cloud integration postponed per owner instruction)*  
-**Current Branch:** `dev/phase-7-stabilization` *(branched from `dev/phase-7-digital-dna` `a25ab75` for P1/P2 stabilization without conflicting with future `codex/phase-7-audit`; live production deploy remains at `9bfcfec`; `main` untouched at `c05622b`)*  
+**Stabilization branch:** `dev/phase-7-stabilization` *(branched from `dev/phase-7-digital-dna` `a25ab75` for P1/P2 stabilization without conflicting with future `codex/phase-7-audit`; live production deploy remains at `9bfcfec`; `main` untouched at `c05622b`)*
 **Master Product Identity:** **JABZEN — Human-Centric Continuously Evolving Intelligence** (`Born with a purpose. Built to evolve.`)  
 **Budget & Billing Policy:** Strict **₹0 additional spend** (`Vercel Hobby` + `Supabase Free` + `Gemini Free Tier`). Zero paid upgrades, zero billing activation, zero Hostinger site deletions or DNS changes without explicit owner sign-off.
 

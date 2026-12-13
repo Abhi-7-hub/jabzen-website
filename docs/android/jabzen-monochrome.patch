@@ -380,6 +380,15 @@
                      style = MaterialTheme.typography.titleLarge,
                      color = StarlightPrimary
                  )
+@@ -612,7 +612,7 @@
+                         contentDescription = stringResource(
+                             if (promptText.isNotBlank()) R.string.cd_send_button else R.string.cd_mic_button
+                         ),
+-                        tint = if (promptText.isNotBlank()) CosmicVoid else StarlightPrimary
++                        tint = if (promptText.isNotBlank() || uiState.isListening) CosmicVoid else StarlightPrimary
+                     )
+                 }
+             }
 --- a/app/src/main/java/com/example/ui/theme/Color.kt
 +++ b/app/src/main/java/com/example/ui/theme/Color.kt
 @@ -2,26 +2,26 @@

@@ -12,7 +12,7 @@
 Run these interactive checks in Chrome / Safari against **http://localhost:3000** after approving migration `0008_phase7_digital_dna.sql`:
 
 1. **Silent Homepage Invariance (`/`)**
-   - Open `http://localhost:3000`. Confirm zero navbars, headers, footers, DNA badges, or dashboard clutter appear — only the cosmic background and central Living Core.
+   - Open `http://localhost:3000`. Confirm zero navbars, headers, footers, DNA badges, or dashboard clutter appear — only the white background and centered black jabzen digital twin. radial core. Check logo scaling, visible focus, reduced motion and workspace return at 320, 390 and 1366 px.
 2. **Workspace Feedback & Controlled Proposal Loop**
    - Double-click the core, sign in, open **Conversation**, and send a prompt.
    - Click **Helpful** on a completed reply -> confirm `"Feedback recorded"` notice pill appears cleanly; click again -> confirm deduplication notice (`"Feedback already recorded"`).

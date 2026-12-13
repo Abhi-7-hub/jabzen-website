@@ -8,8 +8,8 @@
 
 ## 1. Non-Negotiable Product & Architecture Invariants
 
-1. **Silent Cosmic Homepage (`/`):**
-   - [src/app/page.tsx](src/app/page.tsx) renders only `<JabzenUniverse />`: an infinite dark/midnight-blue cosmic canvas (`GalaxyCanvas`) + centered `LivingCore`.
+1. **Silent Monochrome Homepage (`/`):**
+   - [src/app/page.tsx](src/app/page.tsx) renders only `<JabzenUniverse />`: a white field and centered radial `LivingCore`. Follow [the approved web and Android identity](docs/DESIGN.md).
    - **Strictly forbidden on the default `/` screen:** navigation bars, headers, footers, sidebars, marketing copy, welcome text, feature cards, chat inputs, dashboards, login forms, or DNA badges.
 2. **Core-Centric Interaction & Authentic States:**
    - Single-click / `Enter` / `Space`: consent-gated voice modal (never activate mic without consent).

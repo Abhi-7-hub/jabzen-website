@@ -12,6 +12,10 @@ git diff --check
 
 The overlay ZIP contains the same ten Kotlin files at their app/src paths. Use either the patch or the overlay, once. Do not import server configuration, SQL, signing material or API secrets into the Android project.
 
+## Approved visual update
+
+After the compatibility changes, follow [the standalone theme prompt](THEME_PROMPT.md) or apply `jabzen-monochrome.patch` once. Check the patch against the current client first. Preserve independently edited files and resolve overlapping UI changes manually.
+
 ## Scope
 
 1. Preserve Accept negotiation and bearer security. Use HTTPS jabzen.com, except explicit test loopback. Reject redirects. Never send old bearer credentials during login or refresh. Bind the local queue to a verified UID. A second account must use a separate cache. Do not discard pending data to switch accounts.

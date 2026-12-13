@@ -11,7 +11,7 @@
 - **Not a cluttered project-management dashboard.**
 - **Not a generic stateless chatbot.**
 
-JABZEN is an intelligent digital presence living inside a calm, infinite cosmic space. The interface remains **visually silent** until needed: complexity resides inside the cognitive and evolutionary architecture, while the user experiences clarity, natural communication, and verified execution.
+JABZEN is an intelligent digital presence with a calm monochrome interface shared across web and Android. The interface remains **visually silent** until needed: complexity resides inside the cognitive and evolutionary architecture, while the user experiences clarity, natural communication, and verified execution.
 
 JABZEN never claims biological consciousness, genuine human emotions, or unlimited intelligence. Instead, its software capabilities are modeled along structured human-inspired stages: **Observe → Understand → Clarify → Plan → Decide → Act → Verify → Reflect → Remember**.
 
@@ -32,14 +32,14 @@ JABZEN never claims biological consciousness, genuine human emotions, or unlimit
 
 ### A. Absolute Minimalism Homepage
 - **Default state contains only two visual elements:**
-  1. An infinite, deep-black / midnight-blue space environment with subtle cosmic particles and stars.
-  2. A single living AI intelligence core centered on the screen.
-- **Strictly excluded from the default homepage:** navigation bars, sidebars, headers, footers, marketing copy, feature cards, analytics charts, task lists, chat inputs, large logos, welcome messages, CTAs, login forms, and decorative panels.
+  1. A white background without particles, stars or gradients.
+  2. A single centered, interactive black radial core with the lowercase **jabzen** wordmark and **digital twin.** tagline. The [approved design](DESIGN.md) supersedes the previous galaxy styling on both platforms.
+- **Strictly excluded from the default homepage:** navigation bars, sidebars, headers, footers, marketing copy, feature cards, analytics charts, task lists, chat inputs, additional logos, welcome messages, CTAs, login forms, and decorative panels.
 
 ### B. Core-Centric Interaction Model
 - **Single Click (or `Space` / `Enter`):** Activates the AI core and initiates voice interaction **only after explicit microphone permission consent**.
 - **Double Click (or `Shift+Enter` / dedicated accessible control):** Smoothly expands/transforms the core into the minimal **JABZEN Workspace**.
-- **Return to Core:** Collapses/minimizes the workspace back into the silent cosmic universe while preserving active conversation and work state.
+- **Return to Core:** Collapses/minimizes the workspace back into the silent radial core while preserving active conversation and work state.
 - **Accessibility & Performance:** Full keyboard alternatives, mobile touch support, `prefers-reduced-motion` compliance, and lightweight canvas/SVG fallback for low-power GPUs.
 
 ### C. Living Core States (Event-Driven, Never Faked)

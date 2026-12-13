@@ -7,7 +7,7 @@ To maximize security and keep development cost at **₹0**, JABZEN AI consolidat
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                         CLIENT EXPERIENCE LAYER                         │
-│  [Galaxy Canvas] <──> [Living AI Core (9 States)]                       │
+│  [White canvas]  <──> [Living AI Core (9 States)]                       │
 │         │ Double-Click / Shift+Enter (Native <dialog> Modal)            │
 │         ▼                                                               │
 │  [Minimal Progressive Workspace: Conversation + Contextual Modules]       │

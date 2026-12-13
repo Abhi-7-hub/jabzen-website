@@ -3,7 +3,9 @@
   "git": {
     "deploymentEnabled": {
       "codex/phase-7-corrective": false,
-      "codex/android-backend-integration": false
+      "codex/android-backend-integration": false,
+      "codex/jabzen-release": false,
+      "codex/jabzen-monochrome": false
     }
   }
 }
