@@ -15,16 +15,20 @@ export const CreateConversationSchema = z.object({
 
 export const UpdateConversationSchema = z.object({
   workspaceId: UuidSchema,
-  title: z.string().trim().min(1, "Title cannot be empty.").max(120, "Title max 120 chars."),
+  title: z
+    .string()
+    .trim()
+    .min(1, "Title cannot be empty.")
+    .max(120, "Title max 120 chars."),
   languageMode: LanguageModeSchema.optional(),
 });
 
 export const ChatKey = z
-    .string()
-    .trim()
-    .min(4)
-    .max(80)
-    .regex(/^[A-Za-z0-9_-]+$/, "Invalid clientRequestId format.");
+  .string()
+  .trim()
+  .min(4)
+  .max(80)
+  .regex(/^[A-Za-z0-9_-]+$/, "Invalid clientRequestId format.");
 
 export const StreamChatSchema = z.object({
   workspaceId: UuidSchema,
@@ -37,6 +41,10 @@ export const StreamChatSchema = z.object({
     .refine(safeText, warning),
   language: LanguageModeSchema.optional().default("auto"),
   clientRequestId: ChatKey.optional(),
+  notificationSummaries: z
+    .array(z.string().max(512).refine(safeText, warning))
+    .max(4)
+    .nullish(),
   client_message_id: ChatKey.optional(),
   retryAssistantMessageId: UuidSchema.optional(),
 });

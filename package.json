@@ -15,6 +15,7 @@
     "verify:rls": "node scripts/verify-supabase-rls.mjs",
     "verify:phase5": "node scripts/verify-phase5-e2e.mjs",
     "verify:phase6": "node scripts/verify-phase6-e2e.mjs",
+    "verify:android": "node scripts/verify-android.mjs",
     "verify:phase7": "node scripts/verify-phase7-e2e.mjs",
     "test:corrective": "tsx --test tests/corrective*.mjs",
     "verify:gemini": "tsx scripts/verify-gemini.mjs"

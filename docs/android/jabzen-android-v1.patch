@@ -1,0 +1,732 @@
+--- a/app/src/main/java/com/example/jabzen/data/remote/JabzenNetworkClient.kt
++++ b/app/src/main/java/com/example/jabzen/data/remote/JabzenNetworkClient.kt
+@@ -41,14 +41,19 @@
+
+     private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
+         .connectTimeout(12, TimeUnit.SECONDS)
+-        .readTimeout(30, TimeUnit.SECONDS)
++        .followRedirects(false)
++        .readTimeout(65, TimeUnit.SECONDS)
+         .writeTimeout(15, TimeUnit.SECONDS)
+         .addInterceptor { chain ->
++            val url = chain.request().url
++            val test = allowLoopbackHttpForTests && url.host in setOf("localhost", "127.0.0.1")
++            if (!test && (!url.isHttps || url.host != "jabzen.com" || url.port != 443))
++                throw java.io.IOException("Untrusted JABZEN host")
+             val token = tokenProvider().trim()
+             val reqBuilder = chain.request().newBuilder()
+-                .header("Accept", "application/json")
++                .header("Accept", chain.request().header("Accept") ?: "application/json")
+                 .header("X-Jabzen-Client", "android-native/1.1")
+-            if (token.isNotEmpty()) {
++            if (token.isNotEmpty() && !url.encodedPath.startsWith("/api/v1/auth/") && url.encodedPath != "/api/v1/health") {
+                 reqBuilder.header("Authorization", "Bearer $token")
+             }
+             chain.proceed(reqBuilder.build())
+@@ -181,6 +186,7 @@
+                 if (contentType.contains("text/event-stream")) {
+                     val assembled = StringBuilder()
+                     var finalResp: ChatResponseDto? = null
++                    var complete = false
+                     BufferedReader(InputStreamReader(body.byteStream())).use { reader ->
+                         var line: String? = reader.readLine()
+                         while (line != null) {
+@@ -196,13 +202,16 @@
+                                     if (chunk.finalResponse != null) {
+                                         finalResp = chunk.finalResponse
+                                     }
+-                                    if (chunk.done) break
++                                    if (chunk.done) { complete = true; break }
+                                 }
+                             }
+                             line = reader.readLine()
+                         }
+                     }
+-                    val resolved = finalResp ?: ChatResponseDto(reply = assembled.toString())
++                    val resolved = finalResp
++                    if (!complete || resolved == null || resolved.reply.isBlank() ||
++                        (assembled.isNotEmpty() && assembled.toString() != resolved.reply))
++                        return@withContext StreamChatResult.NetworkFailure("Interrupted stream. Retry with the same message ID.")
+                     StreamChatResult.Success(resolved, streamed = true)
+                 } else {
+                     val jsonStr = body.string()
+--- a/app/src/main/java/com/example/jabzen/data/remote/JabzenApiService.kt
++++ b/app/src/main/java/com/example/jabzen/data/remote/JabzenApiService.kt
+@@ -12,6 +12,12 @@
+  * All authenticated requests carry `Authorization: Bearer <access_token>` via [JabzenNetworkClient].
+  */
+ interface JabzenApiService {
++
++    @GET("api/v1/session")
++    suspend fun session(): Response<AuthLoginResponseDto>
++
++    @POST("api/consents")
++    suspend fun recordConsent(@Body decision: CloudConsent): Response<Unit>
+
+     @GET("api/v1/health")
+     suspend fun health(): Response<HealthResponseDto>
+@@ -49,3 +55,6 @@
+     @POST("api/v1/learning/feedback")
+     suspend fun sendLearningFeedback(@Body feedback: FeedbackSignalDto): Response<Unit>
+ }
++
++@com.squareup.moshi.JsonClass(generateAdapter = true)
++data class CloudConsent(val workspaceId: String, val consentScope: String, val granted: Boolean)
+--- a/app/src/main/java/com/example/jabzen/data/local/JabzenCacheDatabase.kt
++++ b/app/src/main/java/com/example/jabzen/data/local/JabzenCacheDatabase.kt
+@@ -12,7 +12,7 @@
+         CachedWorkItemEntity::class,
+         ExecutionLogEntity::class
+     ],
+-    version = 1,
++    version = 2,
+     exportSchema = false
+ )
+ abstract class JabzenCacheDatabase : RoomDatabase() {
+@@ -31,7 +31,14 @@
+                     context.applicationContext,
+                     JabzenCacheDatabase::class.java,
+                     "jabzen_sync_cache.db"
+-                ).fallbackToDestructiveMigration(dropAllTables = true)
++                ).addMigrations(object : androidx.room.migration.Migration(1, 2) {
++                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
++                        for (table in listOf("cached_memories", "cached_work_items")) {
++                            db.execSQL("ALTER TABLE $table ADD COLUMN revision INTEGER")
++                            db.execSQL("ALTER TABLE $table ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
++                        }
++                    }
++                })
+                     .build()
+                     .also { INSTANCE = it }
+             }
+--- a/app/src/main/java/com/example/jabzen/data/local/JabzenEntities.kt
++++ b/app/src/main/java/com/example/jabzen/data/local/JabzenEntities.kt
+@@ -34,7 +34,9 @@
+     val content: String,
+     val confidence: Float = 0.9f,
+     val syncStatus: String = SyncStatus.PENDING_UPLOAD.name,
+-    val updatedAt: Long = System.currentTimeMillis()
++    val updatedAt: Long = System.currentTimeMillis(),
++    val revision: Long? = null,
++    @androidx.room.ColumnInfo(defaultValue = "0") val deleted: Boolean = false
+ )
+
+ @Entity(tableName = "cached_work_items")
+@@ -49,7 +51,9 @@
+     val progressPercent: Int = 0,
+     val completed: Boolean = false,
+     val syncStatus: String = SyncStatus.PENDING_UPLOAD.name,
+-    val updatedAt: Long = System.currentTimeMillis()
++    val updatedAt: Long = System.currentTimeMillis(),
++    val revision: Long? = null,
++    @androidx.room.ColumnInfo(defaultValue = "0") val deleted: Boolean = false
+ )
+
+ @Entity(tableName = "execution_ledger")
+--- a/app/src/main/java/com/example/jabzen/data/local/JabzenDaos.kt
++++ b/app/src/main/java/com/example/jabzen/data/local/JabzenDaos.kt
+@@ -32,7 +32,13 @@
+
+ @Dao
+ interface MemoryCacheDao {
+-    @Query("SELECT * FROM cached_memories ORDER BY updatedAt DESC")
++    @Query("SELECT * FROM cached_memories WHERE id = :id")
++    suspend fun find(id: String): CachedMemoryEntity?
++
++    @Query("UPDATE cached_memories SET deleted = 1, syncStatus = 'PENDING_UPLOAD', updatedAt = :now WHERE id = :id")
++    suspend fun queueDelete(id: String, now: Long = System.currentTimeMillis())
++
++    @Query("SELECT * FROM cached_memories WHERE deleted = 0 ORDER BY updatedAt DESC")
+     fun observeMemories(): Flow<List<CachedMemoryEntity>>
+
+     @Query("SELECT * FROM cached_memories WHERE syncStatus = 'PENDING_UPLOAD'")
+@@ -50,7 +56,13 @@
+
+ @Dao
+ interface WorkItemCacheDao {
+-    @Query("SELECT * FROM cached_work_items ORDER BY completed ASC, updatedAt DESC")
++    @Query("SELECT * FROM cached_work_items WHERE id = :id")
++    suspend fun find(id: String): CachedWorkItemEntity?
++
++    @Query("UPDATE cached_work_items SET deleted = 1, syncStatus = 'PENDING_UPLOAD', updatedAt = :now WHERE id = :id")
++    suspend fun queueDelete(id: String, now: Long = System.currentTimeMillis())
++
++    @Query("SELECT * FROM cached_work_items WHERE deleted = 0 ORDER BY completed ASC, updatedAt DESC")
+     fun observeWorkItems(): Flow<List<CachedWorkItemEntity>>
+
+     @Query("SELECT * FROM cached_work_items WHERE syncStatus = 'PENDING_UPLOAD'")
+--- a/app/src/main/java/com/example/jabzen/data/local/SessionPreferences.kt
++++ b/app/src/main/java/com/example/jabzen/data/local/SessionPreferences.kt
+@@ -23,6 +23,7 @@
+
+ data class JabzenSessionSettings(
+     val baseUrl: String = JabzenNetworkClient.DEFAULT_BASE_URL,
++    val cacheOwner: String = "",
+     val authToken: String = "",
+     val refreshToken: String = "",
+     val userEmail: String = "",
+@@ -44,6 +45,7 @@
+
+     private object Keys {
+         val BASE_URL = stringPreferencesKey("base_url")
++        val CACHE_OWNER = stringPreferencesKey("cache_owner_uuid")
+         val AUTH_TOKEN = stringPreferencesKey("auth_token_enc")
+         val REFRESH_TOKEN = stringPreferencesKey("refresh_token_enc")
+         val USER_EMAIL = stringPreferencesKey("user_email")
+@@ -72,6 +74,7 @@
+     val settingsFlow: Flow<JabzenSessionSettings> = context.jabzenDataStore.data.map { prefs ->
+         JabzenSessionSettings(
+             baseUrl = prefs[Keys.BASE_URL] ?: JabzenNetworkClient.DEFAULT_BASE_URL,
++            cacheOwner = prefs[Keys.CACHE_OWNER] ?: "",
+             authToken = SecureTokenCipher.decrypt(prefs[Keys.AUTH_TOKEN] ?: ""),
+             refreshToken = SecureTokenCipher.decrypt(prefs[Keys.REFRESH_TOKEN] ?: ""),
+             userEmail = prefs[Keys.USER_EMAIL] ?: "",
+@@ -99,6 +102,15 @@
+         )
+     }
+
++    // Keep the binding on sign-out. Never upload one user's pending queue to another.
++    suspend fun bindOwner(uid: String): Boolean {
++        if (uid.isBlank()) return false
++        val snapshot = context.jabzenDataStore.edit { prefs ->
++            if (prefs[Keys.CACHE_OWNER].isNullOrBlank()) prefs[Keys.CACHE_OWNER] = uid
++        }
++        return snapshot[Keys.CACHE_OWNER] == uid
++    }
++
+     suspend fun updateBackendConfig(
+         baseUrl: String,
+         authToken: String,
+@@ -109,6 +121,7 @@
+         context.jabzenDataStore.edit { prefs ->
+             prefs[Keys.BASE_URL] = baseUrl.trim().ifEmpty { JabzenNetworkClient.DEFAULT_BASE_URL }
+             prefs[Keys.AUTH_TOKEN] = SecureTokenCipher.encrypt(authToken.trim())
++            if (refreshToken.isBlank()) prefs.remove(Keys.REFRESH_TOKEN)
+             if (refreshToken.isNotBlank()) {
+                 prefs[Keys.REFRESH_TOKEN] = SecureTokenCipher.encrypt(refreshToken.trim())
+             }
+@@ -127,6 +140,7 @@
+         context.jabzenDataStore.edit { prefs ->
+             prefs[Keys.AUTH_TOKEN] = ""
+             prefs[Keys.REFRESH_TOKEN] = ""
++            prefs[Keys.NOTIFICATION_CLOUD_CONSENT] = false
+             prefs[Keys.USER_NAME] = ""
+         }
+     }
+--- a/app/src/main/java/com/example/jabzen/data/JabzenRepository.kt
++++ b/app/src/main/java/com/example/jabzen/data/JabzenRepository.kt
+@@ -13,6 +13,7 @@
+ import com.example.jabzen.data.remote.ActionVerificationDto
+ import com.example.jabzen.data.remote.AuthLoginRequestDto
+ import com.example.jabzen.data.remote.AuthRefreshRequestDto
++import com.example.jabzen.data.remote.CloudConsent
+ import com.example.jabzen.data.remote.ChatRequestDto
+ import com.example.jabzen.data.remote.DigitalDnaDto
+ import com.example.jabzen.data.remote.FeedbackSignalDto
+@@ -105,19 +106,17 @@
+     }
+
+     suspend fun loginToBackend(baseUrl: String, email: String, password: String): AuthOutcome {
+-        preferences.updateBackendConfig(
+-            baseUrl = baseUrl,
+-            authToken = latestSettings.authToken,
+-            email = email,
+-            displayName = latestSettings.userDisplayName
+-        )
+-        latestSettings = preferences.settingsFlow.first()
++        latestSettings = preferences.settingsFlow.first()
++        if (latestSettings.cacheOwner.isBlank() && latestSettings.userEmail.isNotBlank() &&
++            !latestSettings.userEmail.equals(email.trim(), ignoreCase = true))
++            return AuthOutcome(false, "Sign in with the existing cache owner before switching accounts.")
+         return runCatching {
+-            val response = networkClient.api().login(
+-                AuthLoginRequestDto(email = email.trim(), password = password)
+-            )
+-            if (response.isSuccessful && response.body()?.accessToken != null) {
++            val candidate = JabzenNetworkClient({ baseUrl }, { "" })
++            val response = candidate.api().login(AuthLoginRequestDto(email.trim(), password))
++            if (response.isSuccessful && !response.body()?.accessToken.isNullOrBlank()) {
+                 val body = response.body()!!
++                if (!preferences.bindOwner(body.userId.orEmpty()))
++                    return AuthOutcome(false, "This offline cache belongs to another account.")
+                 preferences.updateBackendConfig(
+                     baseUrl = baseUrl,
+                     authToken = body.accessToken.orEmpty(),
+@@ -152,6 +151,7 @@
+             val resp = networkClient.api().refreshToken(AuthRefreshRequestDto(refresh))
+             val body = resp.body()
+             if (resp.isSuccessful && !body?.accessToken.isNullOrBlank()) {
++                if (!preferences.bindOwner(body?.userId.orEmpty())) return false
+                 preferences.updateBackendConfig(
+                     baseUrl = latestSettings.baseUrl,
+                     authToken = body!!.accessToken!!,
+@@ -168,6 +168,10 @@
+     }
+
+     suspend fun saveManualSessionConfig(baseUrl: String, token: String, email: String) {
++        latestSettings = preferences.settingsFlow.first()
++        if (latestSettings.cacheOwner.isBlank() && latestSettings.userEmail.isNotBlank()) return
++        val session = runCatching { JabzenNetworkClient({ baseUrl }, { token }).api().session().body() }.getOrNull() ?: return
++        if (!preferences.bindOwner(session.userId.orEmpty())) return
+         val displayName = email.substringBefore("@").ifBlank { "Operator" }
+         preferences.updateBackendConfig(baseUrl, token, email, displayName)
+         latestSettings = preferences.settingsFlow.first()
+@@ -180,10 +184,34 @@
+
+     suspend fun updateLanguage(language: ConversationLanguage) = preferences.updateLanguage(language)
+
+-    suspend fun updateMemoryConsent(granted: Boolean) = preferences.updateMemoryConsent(granted)
+-
+-    suspend fun updateNotificationCloudConsent(granted: Boolean) =
+-        preferences.updateNotificationCloudConsent(granted)
++    private suspend fun sessionWorkspace(): String? = runCatching {
++        latestSettings = preferences.settingsFlow.first()
++        var response = networkClient.api().session()
++        if (response.code() == 401 && tryRefreshSession()) response = networkClient.api().session()
++        val verified = response.body() ?: return@runCatching null
++        if (preferences.bindOwner(verified.userId.orEmpty())) verified.workspaceId else null
++    }.getOrNull()
++
++    private suspend fun consent(scope: String, enabled: Boolean): Boolean {
++        val ws = sessionWorkspace() ?: return false
++        return runCatching { networkClient.api().recordConsent(CloudConsent(ws, scope, enabled)).isSuccessful }.getOrDefault(false)
++    }
++
++    suspend fun updateMemoryConsent(granted: Boolean): Boolean = syncMutex.withLock {
++        if (!granted) preferences.updateMemoryConsent(false)
++        val recorded = consent("memory_learning", granted)
++        if (recorded && granted) preferences.updateMemoryConsent(true)
++        latestSettings = preferences.settingsFlow.first()
++        recorded
++    }
++
++    suspend fun updateNotificationCloudConsent(granted: Boolean): Boolean = syncMutex.withLock {
++        if (!granted) preferences.updateNotificationCloudConsent(false)
++        val recorded = consent("notification_cloud_sharing", granted)
++        if (recorded && granted) preferences.updateNotificationCloudConsent(true)
++        latestSettings = preferences.settingsFlow.first()
++        recorded
++    }
+
+     suspend fun updateBatterySaverMode(enabled: Boolean) = preferences.updateBatterySaverMode(enabled)
+
+@@ -336,6 +364,7 @@
+         // Security guardrail: never send local content:// URIs as server-accessible files
+         val safeRemoteAttachmentUri = attachmentUri?.takeIf { it.startsWith("https://") }
+         // Separate consent guardrail: only share redacted notification summaries if user explicitly opted in
++        latestSettings = preferences.settingsFlow.first()
+         val allowedNotifications = if (latestSettings.notificationCloudConsent) {
+             NotificationIntelligenceEngine.recentContextSummaries(limit = 4).ifEmpty { null }
+         } else {
+@@ -383,7 +412,7 @@
+                                     content = mem.content,
+                                     confidence = mem.confidence,
+                                     syncStatus = SyncStatus.SYNCED.name,
+-                                    updatedAt = mem.updatedAt
++                                    updatedAt = mem.updatedAt, revision = mem.revision
+                                 )
+                             )
+                         }
+@@ -392,7 +421,7 @@
+                 val proposed = body.proposedAction?.let { act ->
+                     val type = ActionType.entries.firstOrNull {
+                         it.name.equals(act.type, ignoreCase = true)
+-                    } ?: ActionType.LAUNCH_APP
++                    } ?: return@let null
+                     PendingMobileAction(
+                         id = UUID.randomUUID().toString(),
+                         type = type,
+@@ -404,7 +433,7 @@
+                         requiredPermission = act.requiredPermission
+                     )
+                 }
+-                saveAssistantMessage(body.reply, MessageOrigin.JABZEN_CLOUD, language, SyncStatus.SYNCED)
++                saveAssistantMessage(body.reply, MessageOrigin.JABZEN_CLOUD, language, SyncStatus.SYNCED, body.messageId)
+                 SendMessageOutcome(
+                     replyText = body.reply,
+                     origin = MessageOrigin.JABZEN_CLOUD,
+@@ -503,6 +532,7 @@
+         contactInfo: String
+     ) {
+         val id = UUID.randomUUID().toString()
++        var revision: Long? = null
+         var syncStatus = SyncStatus.PENDING_UPLOAD
+         runCatching {
+             val resp = networkClient.api().upsertWorkItem(
+@@ -517,7 +547,7 @@
+                     contactInfo = contactInfo
+                 )
+             )
+-            if (resp.isSuccessful) syncStatus = SyncStatus.SYNCED
++            if (resp.isSuccessful) { revision = resp.body()?.revision; if (revision != null) syncStatus = SyncStatus.SYNCED }
+         }
+         database.workItemDao().upsert(
+             CachedWorkItemEntity(
+@@ -530,7 +560,7 @@
+                 contactInfo = contactInfo,
+                 progressPercent = if (type == WorkItemType.GOAL) 15 else 0,
+                 completed = false,
+-                syncStatus = syncStatus.name
++                syncStatus = syncStatus.name, revision = revision
+             )
+         )
+     }
+@@ -538,15 +568,17 @@
+     suspend fun toggleWorkItemDone(item: CachedWorkItemEntity) {
+         val nextDone = !item.completed
+         val nextProgress = if (nextDone) 100 else 0
+-        database.workItemDao().setCompletion(item.id, nextDone, nextProgress)
+-    }
+-
+-    suspend fun deleteWorkItem(id: String) = database.workItemDao().deleteById(id)
++        syncMutex.withLock { database.workItemDao().setCompletion(item.id, nextDone, nextProgress) }
++    }
++
++    suspend fun deleteWorkItem(id: String) = syncMutex.withLock { database.workItemDao().queueDelete(id) }
+
+     suspend fun addMemory(category: String, content: String) {
+         val id = UUID.randomUUID().toString()
++        var revision: Long? = null
+         var syncStatus = SyncStatus.PENDING_UPLOAD
+         runCatching {
++            if (!preferences.settingsFlow.first().memoryConsentGranted) return@runCatching
+             val resp = networkClient.api().upsertSemanticMemory(
+                 SemanticMemoryDto(
+                     id = id,
+@@ -555,7 +587,7 @@
+                     confidence = 0.95f
+                 )
+             )
+-            if (resp.isSuccessful) syncStatus = SyncStatus.SYNCED
++            if (resp.isSuccessful) { revision = resp.body()?.revision; if (revision != null) syncStatus = SyncStatus.SYNCED }
+         }
+         database.memoryDao().upsert(
+             CachedMemoryEntity(
+@@ -563,12 +595,12 @@
+                 category = category,
+                 content = content,
+                 confidence = 0.95f,
+-                syncStatus = syncStatus.name
++                syncStatus = syncStatus.name, revision = revision
+             )
+         )
+     }
+
+-    suspend fun deleteMemory(id: String) = database.memoryDao().deleteById(id)
++    suspend fun deleteMemory(id: String) = syncMutex.withLock { database.memoryDao().queueDelete(id) }
+
+     suspend fun rateMessage(messageId: String, positive: Boolean) {
+         database.messageDao().updateFeedback(messageId, if (positive) 1 else -1)
+@@ -607,6 +639,8 @@
+             return@withLock SyncOutcome(0, 0, pendingCount, summary, probe.status)
+         }
+
++        if (sessionWorkspace() == null)
++            return@withLock SyncOutcome(0, 0, 1, "Sign in as the cache owner to sync.", BackendStatus.UNAUTHORIZED)
+         var uploaded = 0
+         var pulled = 0
+         var failed = 0
+@@ -636,22 +670,29 @@
+
+         // 2. Push pending memories (idempotent by client id)
+         val pendingMemories = database.memoryDao().getPendingMemories()
++        val conflicts = mutableSetOf<String>()
++        val blocked = mutableSetOf<String>()
+         for (mem in pendingMemories) {
++            if (!mem.deleted && !latestSettings.memoryConsentGranted) {
++                blocked.add(mem.id)
++                failed++
++                continue
++            }
+             val resp = runCatching {
+                 networkClient.api().upsertSemanticMemory(
+-                    SemanticMemoryDto(mem.id, mem.category, mem.content, mem.confidence, mem.updatedAt)
++                    SemanticMemoryDto(mem.id, mem.category, mem.content, mem.confidence, mem.updatedAt, mem.revision, mem.deleted)
+                 )
+             }.getOrNull()
++            val accepted = resp?.body()
+             when {
+-                resp?.isSuccessful == true -> {
+-                    database.memoryDao().updateSyncStatus(mem.id, SyncStatus.SYNCED.name)
++                resp?.isSuccessful == true && accepted?.revision != null && accepted.id == mem.id -> {
++                    if (accepted.deleted) database.memoryDao().deleteById(mem.id)
++                    else database.memoryDao().upsert(mem.copy(revision = accepted.revision,
++                        updatedAt = accepted.updatedAt, syncStatus = SyncStatus.SYNCED.name))
+                     uploaded++
+                 }
+-                resp?.code() == 409 -> {
+-                    // Server-authoritative revision conflict: mark for pull reconciliation without duplicating
+-                    database.memoryDao().updateSyncStatus(mem.id, SyncStatus.SYNCED.name)
+-                }
+-                else -> failed++
++                resp?.code() == 409 -> conflicts.add(mem.id)
++                else -> { blocked.add(mem.id); failed++ }
+             }
+         }
+
+@@ -670,19 +711,20 @@
+                         completed = item.completed,
+                         contactInfo = item.contactInfo,
+                         progressPercent = item.progressPercent,
+-                        updatedAt = item.updatedAt
++                        updatedAt = item.updatedAt, revision = item.revision, deleted = item.deleted
+                     )
+                 )
+             }.getOrNull()
++            val accepted = resp?.body()
+             when {
+-                resp?.isSuccessful == true -> {
+-                    database.workItemDao().updateSyncStatus(item.id, SyncStatus.SYNCED.name)
++                resp?.isSuccessful == true && accepted?.revision != null && accepted.id == item.id -> {
++                    if (accepted.deleted) database.workItemDao().deleteById(item.id)
++                    else database.workItemDao().upsert(item.copy(revision = accepted.revision,
++                        updatedAt = accepted.updatedAt, syncStatus = SyncStatus.SYNCED.name))
+                     uploaded++
+                 }
+-                resp?.code() == 409 -> {
+-                    database.workItemDao().updateSyncStatus(item.id, SyncStatus.SYNCED.name)
+-                }
+-                else -> failed++
++                resp?.code() == 409 -> conflicts.add(item.id)
++                else -> { blocked.add(item.id); failed++ }
+             }
+         }
+
+@@ -738,12 +780,25 @@
+         }
+
+         // 6. Pull shared semantic memories (respecting server deletion tombstones)
+-        val since = latestSettings.lastSyncEpochMs.takeIf { it > 0L }
++        // A shared device-clock cursor cannot safely cover two independent tables.
++        // Full reconciliation also repairs v1 rows without revision metadata.
++        val since: Long? = null
+         runCatching {
+             val memResp = networkClient.api().fetchSemanticMemories(since)
++            check(memResp.isSuccessful && memResp.body() != null)
+             if (memResp.isSuccessful) {
+                 memResp.body().orEmpty().forEach { remote ->
+-                    val id = remote.id ?: UUID.randomUUID().toString()
++                    val id = requireNotNull(remote.id)
++                    val revision = requireNotNull(remote.revision)
++                    if (id in blocked) return@forEach
++                    val local = database.memoryDao().find(id)
++                    if ((local?.revision ?: 0L) > revision) return@forEach
++                    if (local?.syncStatus == SyncStatus.PENDING_UPLOAD.name && id !in conflicts) return@forEach
++                    if (local?.deleted == true && local.revision == null && !remote.deleted) {
++                        // Retain an explicit legacy delete until its first known revision is available.
++                        database.memoryDao().upsert(local.copy(revision = revision))
++                        return@forEach
++                    }
+                     if (remote.deleted) {
+                         database.memoryDao().deleteById(id)
+                     } else {
+@@ -754,21 +809,39 @@
+                                 content = remote.content,
+                                 confidence = remote.confidence,
+                                 syncStatus = SyncStatus.SYNCED.name,
+-                                updatedAt = remote.updatedAt
++                                updatedAt = remote.updatedAt, revision = revision
+                             )
+                         )
+                     }
++                    conflicts.remove(id)
+                     pulled++
+                 }
+-            }
+-        }
++                // A never-uploaded local create followed by a delete has no server row.
++                val seen = memResp.body().orEmpty().mapNotNull { it.id }.toSet()
++                for (pending in pendingMemories) {
++                    if (pending.deleted && pending.revision == null && pending.id !in seen && conflicts.remove(pending.id))
++                        database.memoryDao().deleteById(pending.id)
++                }
++            }
++        }.onFailure { failed++ }
+
+         // 7. Pull shared workspace items (respecting server deletion tombstones)
+         runCatching {
+             val workResp = networkClient.api().fetchWorkItems(since)
++            check(workResp.isSuccessful && workResp.body() != null)
+             if (workResp.isSuccessful) {
+                 workResp.body().orEmpty().forEach { remote ->
+-                    val id = remote.id ?: UUID.randomUUID().toString()
++                    val id = requireNotNull(remote.id)
++                    val revision = requireNotNull(remote.revision)
++                    if (id in blocked) return@forEach
++                    val local = database.workItemDao().find(id)
++                    if ((local?.revision ?: 0L) > revision) return@forEach
++                    if (local?.syncStatus == SyncStatus.PENDING_UPLOAD.name && id !in conflicts) return@forEach
++                    if (local?.deleted == true && local.revision == null && !remote.deleted) {
++                        // Retain an explicit legacy delete until its first known revision is available.
++                        database.workItemDao().upsert(local.copy(revision = revision))
++                        return@forEach
++                    }
+                     if (remote.deleted) {
+                         database.workItemDao().deleteById(id)
+                     } else {
+@@ -784,20 +857,29 @@
+                                 progressPercent = remote.progressPercent,
+                                 completed = remote.completed,
+                                 syncStatus = SyncStatus.SYNCED.name,
+-                                updatedAt = remote.updatedAt
++                                updatedAt = remote.updatedAt, revision = revision
+                             )
+                         )
+                     }
++                    conflicts.remove(id)
+                     pulled++
+                 }
+-            }
+-        }
+-
+-        // 8. Pull shared Digital DNA profile
+-        runCatching {
++                // A never-uploaded local create followed by a delete has no server row.
++                val seen = workResp.body().orEmpty().mapNotNull { it.id }.toSet()
++                for (pending in pendingItems) {
++                    if (pending.deleted && pending.revision == null && pending.id !in seen && conflicts.remove(pending.id))
++                        database.workItemDao().deleteById(pending.id)
++                }
++            }
++        }.onFailure { failed++ }
++
++        failed += conflicts.size
++        // Never replace an unacknowledged profile with an older cloud copy.
++        if (preferences.settingsFlow.first().dnaProfile.syncStatus != SyncStatus.PENDING_UPLOAD) runCatching {
+             val dnaResp = networkClient.api().fetchDigitalDna()
+             val remoteDna = dnaResp.body()
+-            if (dnaResp.isSuccessful && remoteDna != null) {
++            check(dnaResp.isSuccessful)
++            requireNotNull(remoteDna).let { remoteDna ->
+                 preferences.updateDigitalDna(
+                     latestSettings.dnaProfile.copy(
+                         proactivity = remoteDna.proactivity,
+@@ -812,9 +894,9 @@
+                 )
+                 pulled++
+             }
+-        }
+-
+-        if (uploaded > 0 || pulled > 0) {
++        }.onFailure { failed++ }
++
++        if (failed == 0 && (uploaded > 0 || pulled > 0)) {
+             preferences.updateLastSyncTimestamp(System.currentTimeMillis())
+         }
+
+--- a/app/src/main/java/com/example/jabzen/ui/JabzenViewModel.kt
++++ b/app/src/main/java/com/example/jabzen/ui/JabzenViewModel.kt
+@@ -523,7 +523,11 @@
+
+     fun setNotificationCloudConsent(granted: Boolean) {
+         viewModelScope.launch {
+-            repository.updateNotificationCloudConsent(granted)
++            if (!repository.updateNotificationCloudConsent(granted)) {
++                _statusBanner.value = if (granted) "Cloud consent not confirmed. Sign in and retry."
++                    else "Paused locally. Reconnect and retry to confirm cloud revocation."
++                return@launch
++            }
+             _statusBanner.value = if (granted) {
+                 "Redacted notification summaries may be shared with jabzen.com"
+             } else {
+@@ -575,7 +579,11 @@
+
+     fun setMemoryConsent(granted: Boolean) {
+         viewModelScope.launch {
+-            repository.updateMemoryConsent(granted)
++            if (!repository.updateMemoryConsent(granted)) {
++                _statusBanner.value = if (granted) "Cloud consent not confirmed. Sign in and retry."
++                    else "Paused locally. Reconnect and retry to confirm cloud revocation."
++                return@launch
++            }
+             _statusBanner.value = if (granted) {
+                 "Consent granted: Semantic Memory capture active"
+             } else {
+--- a/app/src/test/java/com/example/JabzenFunctionalIntegrationTest.kt
++++ b/app/src/test/java/com/example/JabzenFunctionalIntegrationTest.kt
+@@ -29,6 +29,7 @@
+  */
+ class JabzenFunctionalIntegrationTest {
+
++    private var interruptStream = false
+     private lateinit var server: HttpServer
+     private lateinit var baseUrl: String
+     private var currentToken: String = ""
+@@ -80,7 +81,7 @@
+                     append("data: {\"delta\":\"\",\"done\":true,\"final_response\":{\"message_id\":\"m_99\",\"conversation_id\":\"primary\",\"reply\":\"Namaste Abhishek!\",\"reply_language\":\"hinglish\",\"proposed_action\":{\"type\":\"WHATSAPP_MESSAGE\",\"title\":\"WhatsApp Rahul\",\"summary\":\"Send status update\",\"target\":\"+919876543210\",\"secondary_payload\":\"On track!\"},\"memory_captured\":[{\"id\":\"mem_7\",\"category\":\"Work Context\",\"content\":\"Tracking Q4 release\",\"confidence\":0.93,\"updated_at\":1765560000000}]}}\n\n")
+                     append("data: [DONE]\n\n")
+                 }
+-                val bytes = ssePayload.toByteArray(StandardCharsets.UTF_8)
++                val bytes = (if (interruptStream) ssePayload.substringBefore("Abhishek!") else ssePayload).toByteArray(StandardCharsets.UTF_8)
+                 ex.responseHeaders.add("Content-Type", "text/event-stream; charset=utf-8")
+                 ex.sendResponseHeaders(200, bytes.size.toLong())
+                 ex.responseBody.use { it.write(bytes) }
+@@ -274,6 +275,16 @@
+         assertTrue(capturedBodies["feedback"].orEmpty().contains("m_99"))
+     }
+
++    @Test
++    fun `partial stream without final_response is not accepted as synced`() = runTest {
++        chatModeStream = true
++        interruptStream = true
++        val result = client().sendChatWithStreaming(
++            ChatRequestDto(message = "partial", language = "en", clientMessageId = "partial-01")
++        ) {}
++        assertTrue(result is StreamChatResult.NetworkFailure)
++    }
++
+     private fun readBody(ex: HttpExchange): String {
+         return ex.requestBody.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+     }
+--- /dev/null
++++ b/app/src/test/java/com/example/AndroidBackendSmoke.kt
+@@ -0,0 +1,49 @@
++package com.example
++
++import com.example.jabzen.data.remote.*
++import java.util.UUID
++import kotlinx.coroutines.runBlocking
++import org.junit.Assume.assumeTrue
++import org.junit.Test
++
++class AndroidBackendSmoke {
++    @Test
++    fun verifiedLocalBackend() {
++        val base = System.getenv("JABZEN_TEST_BASE_URL").orEmpty()
++        assumeTrue(Regex("http://127[.]0[.]0[.]1:[0-9]+").matches(base))
++        val email = requireNotNull(System.getenv("ANDROID_TEST_EMAIL"))
++        val password = requireNotNull(System.getenv("ANDROID_TEST_PASSWORD"))
++        runBlocking {
++            var token = ""
++            val client = JabzenNetworkClient({ base }, { token }, true)
++            val api = client.api()
++            check(api.health().body()?.streamingSupported == true)
++            val login = requireNotNull(api.login(AuthLoginRequestDto(email, password)).body())
++            val refreshed = api.refreshToken(AuthRefreshRequestDto(requireNotNull(login.refreshToken)))
++            token = requireNotNull(refreshed.body()?.accessToken)
++            val session = requireNotNull(api.session().body())
++            check(session.userId == login.userId)
++            val ws = requireNotNull(session.workspaceId)
++            check(api.recordConsent(CloudConsent(ws, "memory_learning", true)).isSuccessful)
++            val prompt = ChatRequestDto("set timer for 5 minutes", "en", clientMessageId = UUID.randomUUID().toString())
++            val stream = client.sendChatWithStreaming(prompt) {}
++            check(stream is StreamChatResult.Success && stream.streamed)
++            check(stream.response.proposedAction?.target == "300")
++            val replay = requireNotNull(api.sendChat(prompt).body())
++            check(replay.messageId == stream.response.messageId && replay.proposedAction == null)
++            val task = WorkItemDto(UUID.randomUUID().toString(), "TASK", "Check revision")
++            val saved = requireNotNull(api.upsertWorkItem(task).body())
++            check(saved.revision == 1L)
++            check(api.upsertWorkItem(saved.copy(completed = true)).body()?.revision == 2L)
++            check(api.upsertWorkItem(saved.copy(title = "Stale")).code() == 409)
++            val current = requireNotNull(api.fetchWorkItems().body()).single { it.id == task.id }
++            check(api.upsertWorkItem(current.copy(deleted = true)).body()?.deleted == true)
++            check(api.fetchWorkItems().body()?.single { it.id == task.id }?.deleted == true)
++            val memory = SemanticMemoryDto(UUID.randomUUID().toString(), "Preference", "I prefer blue.")
++            val record = requireNotNull(api.upsertSemanticMemory(memory).body())
++            check(api.upsertSemanticMemory(record.copy(deleted = true)).body()?.deleted == true)
++            check(api.fetchSemanticMemories().body()?.single { it.id == memory.id }?.deleted == true)
++            check(api.fetchDigitalDna().body() != null)
++        }
++    }
++}
