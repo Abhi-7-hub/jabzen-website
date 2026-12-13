@@ -467,10 +467,7 @@ export function JabzenWorkspace({
         {/* Minimal Workspace Top Bar */}
         <header className="px-3 sm:px-6 min-h-14 py-2 flex-wrap border-b border-slate-800/70 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <JabzenLogo size={24} showWordmark={false} />
-            <h1 id="workspace-title" className="font-display text-sm font-semibold tracking-wide text-slate-100">
-              JABZEN
-            </h1>
+            <h1 id="workspace-title"><JabzenLogo size={32} /></h1>
             <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-indigo-400/20 bg-indigo-500/10 px-2.5 py-0.5 font-mono text-[10px] text-indigo-200 uppercase">
               <span className="h-1.5 w-1.5 rounded-full bg-indigo-300" />
               {coreState}
@@ -501,7 +498,7 @@ export function JabzenWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <div className="flex rounded-full border border-slate-800 bg-[#050814] p-0.5 text-[10px] sm:text-[11px]">
+            <div className="flex rounded-full border border-slate-800 bg-white p-0.5 text-[10px] sm:text-[11px]">
               <button
                 type="button"
                 onClick={() => setScope("personal")}
@@ -540,7 +537,7 @@ export function JabzenWorkspace({
               type="button"
               onClick={() => dialogRef.current?.close()}
               aria-label="Return to Galaxy Core"
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/80 px-3 max-[380px]:px-1.5 py-1.5 text-xs text-slate-300 hover:text-white hover:border-indigo-400/40 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/80 px-3 max-[380px]:px-1.5 py-1.5 text-xs text-slate-300 hover:text-slate-50 hover:border-indigo-400/40 transition-colors"
             >
               <Minimize2 className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Core</span>
@@ -550,7 +547,7 @@ export function JabzenWorkspace({
 
         {/* Contextual Module Switcher */}
         {moduleTrayOpen && (
-          <div className="border-b border-slate-800/80 bg-[#040712]/95 px-4 sm:px-6 py-3 shrink-0">
+          <div className="border-b border-slate-800/80 bg-white/95 px-4 sm:px-6 py-3 shrink-0">
             <div className="flex items-center justify-between mb-2">
               <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
                 Contextual Modules
@@ -662,10 +659,10 @@ export function JabzenWorkspace({
 
               {/* Contextual Workspace Conversation History Panel */}
               {historyOpen && session.authenticated && (
-                <div className="rounded-2xl border border-slate-800 bg-[#050814]/95 p-3 space-y-2 shrink-0 max-h-[32%] overflow-y-auto lg:absolute lg:inset-y-0 lg:left-0 lg:w-72 lg:max-h-full">
-                  <div className="flex justify-between items-center text-sm text-white">History<button aria-label="Close history" onClick={()=>setHistoryOpen(false)}><X size={18}/></button></div>
+                <div className="rounded-2xl border border-slate-800 bg-white/95 p-3 space-y-2 shrink-0 max-h-[32%] overflow-y-auto lg:absolute lg:inset-y-0 lg:left-0 lg:w-72 lg:max-h-full">
+                  <div className="flex justify-between items-center text-sm text-slate-100">History<button aria-label="Close history" onClick={()=>setHistoryOpen(false)}><X size={18}/></button></div>
                   <AppShortcuts compact/>
-                  <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5">
+                  <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-white px-2.5 py-1.5">
                     <Search className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                     <label htmlFor="conv-search" className="sr-only">
                       Search conversations
@@ -706,7 +703,7 @@ export function JabzenWorkspace({
                               <input
                                 value={renameDraft}
                                 onChange={(e) => setRenameDraft(e.target.value)}
-                                className="flex-1 rounded border border-indigo-400/40 bg-[#040712] px-2 py-0.5 text-xs text-slate-100"
+                                className="flex-1 rounded border border-indigo-400/40 bg-white px-2 py-0.5 text-xs text-slate-100"
                                 autoFocus
                               />
                               <button
@@ -780,9 +777,9 @@ export function JabzenWorkspace({
                 )}
 
                 {messages.length === 0 ? (
-                  <section className="flex min-h-full flex-col items-center justify-center gap-5 max-[380px]:gap-2 max-[380px]:py-2 rounded-3xl bg-[radial-gradient(ellipse_at_top,#172953,transparent_70%)] py-6 text-center">
-                    <BrainCircuit className="text-sky-300" size={36}/>
-                    <h2 className="text-2xl max-[380px]:text-xl sm:text-3xl font-semibold tracking-tight text-white">What’s on your mind?</h2>
+                  <section className="flex min-h-full flex-col items-center justify-center gap-5 max-[380px]:gap-2 max-[380px]:py-2 rounded-3xl bg-white py-6 text-center">
+                    <JabzenLogo size={62} showWordmark={false} />
+                    <h2 className="text-2xl max-[380px]:text-xl sm:text-3xl font-semibold tracking-tight text-slate-100">What’s on your mind?</h2>
                     <p className="text-xs text-slate-400">Quick links · Open in a new tab</p>
                     <AppShortcuts/>
                   </section>
@@ -904,7 +901,7 @@ export function JabzenWorkspace({
                                 onChange={(e) => setCorrectionDraft(e.target.value)}
                                 placeholder="e.g., Too long, keep concise / use Hinglish..."
                                 aria-label="Improvement feedback"
-                                className="flex-1 rounded border border-slate-700 bg-[#040712] px-2 py-1 text-[11px] font-sans text-slate-100"
+                                className="flex-1 rounded border border-slate-700 bg-white px-2 py-1 text-[11px] font-sans text-slate-100"
                               />
                               <button
                                 type="submit"
@@ -931,7 +928,7 @@ export function JabzenWorkspace({
                       type="button"
                       onClick={onDismissMemoryNotice}
                       aria-label="Dismiss memory notice"
-                      className="text-indigo-300 hover:text-white"
+                      className="text-indigo-300 hover:text-slate-50"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -958,7 +955,7 @@ export function JabzenWorkspace({
                       <button
                         type="button"
                         onClick={() => void onResolveProposal(memoryProposals[0].id, "reject")}
-                        className="rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] text-slate-300 hover:text-white"
+                        className="rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] text-slate-300 hover:text-slate-50"
                       >
                         Reject
                       </button>
@@ -1159,7 +1156,7 @@ export function JabzenWorkspace({
                     type="button"
                     onClick={onDismissMemoryNotice}
                     aria-label="Dismiss memory notification"
-                    className="text-indigo-300 hover:text-white"
+                    className="text-indigo-300 hover:text-slate-50"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -1176,7 +1173,7 @@ export function JabzenWorkspace({
                     {memoryProposals.map((p) => (
                       <div
                         key={p.id}
-                        className="rounded-lg border border-slate-800 bg-[#040712]/80 p-2.5 text-xs space-y-1.5"
+                        className="rounded-lg border border-slate-800 bg-white/80 p-2.5 text-xs space-y-1.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
@@ -1199,7 +1196,7 @@ export function JabzenWorkspace({
                             <button
                               type="button"
                               onClick={() => void onResolveProposal(p.id, "reject")}
-                              className="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:text-white"
+                              className="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:text-slate-50"
                             >
                               Reject
                             </button>
@@ -1228,7 +1225,7 @@ export function JabzenWorkspace({
                     onChange={(e) => setMemSearch(e.target.value)}
                     placeholder="Semantic or keyword search..."
                     aria-label="Search memories"
-                    className="w-full rounded-lg border border-slate-800 bg-[#040712] pl-8 pr-2.5 py-1.5 text-xs text-slate-100"
+                    className="w-full rounded-lg border border-slate-800 bg-white pl-8 pr-2.5 py-1.5 text-xs text-slate-100"
                   />
                 </div>
                 <select
@@ -1239,7 +1236,7 @@ export function JabzenWorkspace({
                     void onSearchMemories(memSearch, nextCat);
                   }}
                   aria-label="Filter memories by category"
-                  className="rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-xs text-slate-200"
+                  className="rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-xs text-slate-200"
                 >
                   <option value="all">All categories</option>
                   {MEMORY_CATEGORIES.map((c) => (
@@ -1262,7 +1259,7 @@ export function JabzenWorkspace({
                       setMemFilterCat("all");
                       void onSearchMemories("", "all");
                     }}
-                    className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-400 hover:text-white"
+                    className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-400 hover:text-slate-50"
                   >
                     Reset
                   </button>
@@ -1297,14 +1294,14 @@ export function JabzenWorkspace({
                     value={memTitle}
                     onChange={(e) => setMemTitle(e.target.value)}
                     placeholder="Memory title..."
-                    className="flex-1 min-w-[160px] rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-xs text-slate-100"
+                    className="flex-1 min-w-[160px] rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-xs text-slate-100"
                   />
                   <label htmlFor="mem-cat" className="sr-only">Memory category</label>
                   <select
                     id="mem-cat"
                     value={memCat}
                     onChange={(e) => setMemCat(e.target.value as MemoryRecord["category"])}
-                    className="rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-xs text-slate-200"
+                    className="rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-xs text-slate-200"
                   >
                     {MEMORY_CATEGORIES.map((c) => (
                       <option key={c.value} value={c.value}>
@@ -1316,7 +1313,7 @@ export function JabzenWorkspace({
                     value={memImportance}
                     onChange={(e) => setMemImportance(Number(e.target.value))}
                     aria-label="Importance priority"
-                    className="rounded-lg border border-slate-800 bg-[#040712] px-2 py-1.5 text-xs text-slate-200"
+                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-xs text-slate-200"
                   >
                     <option value={5}>P5 Critical</option>
                     <option value={4}>P4 High</option>
@@ -1328,7 +1325,7 @@ export function JabzenWorkspace({
                     value={memVisibility || "private"}
                     onChange={(e) => setMemVisibility(e.target.value as MemoryRecord["visibility"])}
                     aria-label="Visibility scope"
-                    className="rounded-lg border border-slate-800 bg-[#040712] px-2 py-1.5 text-xs text-slate-200"
+                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-xs text-slate-200"
                   >
                     <option value="private">Private</option>
                     <option value="workspace_team">Team Shared</option>
@@ -1337,7 +1334,7 @@ export function JabzenWorkspace({
                     value={memRetention}
                     onChange={(e) => setMemRetention(e.target.value as MemoryRecord["retentionPolicy"])}
                     aria-label="Retention policy"
-                    className="rounded-lg border border-slate-800 bg-[#040712] px-2 py-1.5 text-xs text-slate-200"
+                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-xs text-slate-200"
                   >
                     <option value="persistent">Persistent</option>
                     <option value="temporary_90d">90 Days</option>
@@ -1352,7 +1349,7 @@ export function JabzenWorkspace({
                     value={memContent}
                     onChange={(e) => setMemContent(e.target.value)}
                     placeholder="Confirmed preference, rule, workflow, decision, or fact..."
-                    className="flex-1 rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-xs text-slate-100"
+                    className="flex-1 rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-xs text-slate-100"
                   />
                   <button
                     type="submit"
@@ -1397,14 +1394,14 @@ export function JabzenWorkspace({
                             <input
                               value={editMemTitle}
                               onChange={(e) => setEditMemTitle(e.target.value)}
-                              className="flex-1 min-w-[140px] rounded border border-slate-700 bg-[#040712] px-2 py-1 text-xs text-slate-100"
+                              className="flex-1 min-w-[140px] rounded border border-slate-700 bg-white px-2 py-1 text-xs text-slate-100"
                             />
                             <select
                               value={editMemCat}
                               onChange={(e) =>
                                 setEditMemCat(e.target.value as MemoryRecord["category"])
                               }
-                              className="rounded border border-slate-700 bg-[#040712] px-2 py-1 text-xs text-slate-200"
+                              className="rounded border border-slate-700 bg-white px-2 py-1 text-xs text-slate-200"
                             >
                               {MEMORY_CATEGORIES.map((c) => (
                                 <option key={c.value} value={c.value}>
@@ -1415,7 +1412,7 @@ export function JabzenWorkspace({
                             <select
                               value={editMemImportance}
                               onChange={(e) => setEditMemImportance(Number(e.target.value))}
-                              className="rounded border border-slate-700 bg-[#040712] px-2 py-1 text-xs text-slate-200"
+                              className="rounded border border-slate-700 bg-white px-2 py-1 text-xs text-slate-200"
                             >
                               <option value={5}>P5</option>
                               <option value={4}>P4</option>
@@ -1427,12 +1424,12 @@ export function JabzenWorkspace({
                           <input
                             value={editMemContent}
                             onChange={(e) => setEditMemContent(e.target.value)}
-                            className="w-full rounded border border-slate-700 bg-[#040712] px-2 py-1 text-xs text-slate-100"
+                            className="w-full rounded border border-slate-700 bg-white px-2 py-1 text-xs text-slate-100"
                           />
                           <div className="flex gap-2">
                             <button
                               type="submit"
-                              className="rounded bg-indigo-600/40 px-2.5 py-1 text-xs text-white"
+                              className="rounded bg-indigo-600 px-2.5 py-1 text-xs text-white"
                             >
                               Save Changes
                             </button>
@@ -1545,7 +1542,7 @@ export function JabzenWorkspace({
                     type="button"
                     onClick={onDismissDnaNotice}
                     aria-label="Dismiss intelligence notice"
-                    className="text-indigo-300 hover:text-white"
+                    className="text-indigo-300 hover:text-slate-50"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -1570,7 +1567,7 @@ export function JabzenWorkspace({
                           communication_formality: e.target.value as PersonalityConfig["communication_formality"],
                         })
                       }
-                      className="w-full rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-slate-100"
+                      className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-slate-100"
                     >
                       <option value="casual">Casual</option>
                       <option value="balanced">Balanced</option>
@@ -1586,7 +1583,7 @@ export function JabzenWorkspace({
                           response_length: e.target.value as PersonalityConfig["response_length"],
                         })
                       }
-                      className="w-full rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-slate-100"
+                      className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-slate-100"
                     >
                       <option value="concise">Concise</option>
                       <option value="balanced">Balanced</option>
@@ -1602,7 +1599,7 @@ export function JabzenWorkspace({
                           humor_level: e.target.value as PersonalityConfig["humor_level"],
                         })
                       }
-                      className="w-full rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-slate-100"
+                      className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-slate-100"
                     >
                       <option value="off">Off</option>
                       <option value="subtle">Subtle</option>
@@ -1618,7 +1615,7 @@ export function JabzenWorkspace({
                           friendliness: e.target.value as PersonalityConfig["friendliness"],
                         })
                       }
-                      className="w-full rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-slate-100"
+                      className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-slate-100"
                     >
                       <option value="direct">Direct</option>
                       <option value="warm">Warm</option>
@@ -1634,7 +1631,7 @@ export function JabzenWorkspace({
                           voice_persona: e.target.value as PersonalityConfig["voice_persona"],
                         })
                       }
-                      className="w-full rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-slate-100"
+                      className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-slate-100"
                     >
                       <option value="neutral">Neutral</option>
                       <option value="female_warm">Female Warm (Contract)</option>
@@ -1650,7 +1647,7 @@ export function JabzenWorkspace({
                           evolution_autonomy_level: Number(e.target.value) as 0 | 1 | 2,
                         })
                       }
-                      className="w-full rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-slate-100"
+                      className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-slate-100"
                     >
                       <option value={0}>Level 0 · Observe &amp; Respond</option>
                       <option value={1}>Level 1 · Approved Preferences</option>
@@ -1692,7 +1689,7 @@ export function JabzenWorkspace({
                     {evolutionProposals.map((p) => (
                       <div
                         key={p.id}
-                        className="rounded-xl border border-slate-800 bg-[#040712]/80 p-3 text-xs space-y-1.5"
+                        className="rounded-xl border border-slate-800 bg-white/80 p-3 text-xs space-y-1.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
@@ -1763,7 +1760,7 @@ export function JabzenWorkspace({
                   {capabilities.map((cap) => (
                     <div
                       key={cap.id}
-                      className="rounded-xl border border-slate-800 bg-[#040712]/70 p-2.5 space-y-1"
+                      className="rounded-xl border border-slate-800 bg-white/70 p-2.5 space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-medium text-slate-200">{cap.name}</span>
@@ -1865,7 +1862,7 @@ export function JabzenWorkspace({
                         value={authEmail}
                         onChange={(e) => setAuthEmail(e.target.value)}
                         placeholder="you@domain.com"
-                        className="rounded-lg border border-slate-800 bg-[#040712] px-3 py-1.5 text-xs text-slate-100"
+                        className="rounded-lg border border-slate-800 bg-white px-3 py-1.5 text-xs text-slate-100"
                       />
                       {authMode === "password" && (
                         <>
@@ -1878,7 +1875,7 @@ export function JabzenWorkspace({
                             value={authPassword}
                             onChange={(e) => setAuthPassword(e.target.value)}
                             placeholder="Password (8+ chars)"
-                            className="rounded-lg border border-slate-800 bg-[#040712] px-3 py-1.5 text-xs text-slate-100"
+                            className="rounded-lg border border-slate-800 bg-white px-3 py-1.5 text-xs text-slate-100"
                           />
                         </>
                       )}
@@ -1960,14 +1957,14 @@ export function JabzenWorkspace({
                       value={newWsName}
                       onChange={(e) => setNewWsName(e.target.value)}
                       placeholder="New workspace (e.g. IGPL Operations)"
-                      className="flex-1 min-w-[180px] rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-xs text-slate-100"
+                      className="flex-1 min-w-[180px] rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-xs text-slate-100"
                     />
                     <label htmlFor="new-ws-type" className="sr-only">Workspace type</label>
                     <select
                       id="new-ws-type"
                       value={newWsType}
                       onChange={(e) => setNewWsType(e.target.value as "personal" | "professional")}
-                      className="rounded-lg border border-slate-800 bg-[#040712] px-2.5 py-1.5 text-xs text-slate-200"
+                      className="rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-xs text-slate-200"
                     >
                       <option value="professional">professional</option>
                       <option value="personal">personal</option>

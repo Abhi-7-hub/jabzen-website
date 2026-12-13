@@ -1,5 +1,11 @@
 import type { Config } from "tailwindcss";
 
+// Preserve the existing utility scale for foregrounds and surface layers.
+const ink = {
+  50: "#000", 100: "#111", 200: "#222", 300: "#333", 400: "#474747",
+  500: "#595959", 600: "#111", 700: "#555", 800: "#666", 900: "#777", 950: "#888",
+};
+
 const config: Config = {
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
@@ -9,6 +15,14 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        slate: {
+          ...ink, 500: "#646464", 600: "#787878", 700: "#c8c8c8",
+          800: "#dedede", 900: "#f6f6f6", 950: "#fff",
+        },
+        indigo: ink, blue: ink, cyan: ink, sky: ink, pink: ink, yellow: ink,
+        emerald: { ...ink, 300: "#126344", 400: "#126344" },
+        rose: { ...ink, 300: "#a42433", 400: "#a42433", 600: "#921628" },
+        red: ink, amber: ink,
         obsidian: "#050811",
         midnight: "#0A1120",
         navy: "#0F182D",

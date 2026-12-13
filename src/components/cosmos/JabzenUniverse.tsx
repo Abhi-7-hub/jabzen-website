@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { GalaxyCanvas } from "@/components/cosmos/GalaxyCanvas";
 import { LivingCore } from "@/components/cosmos/LivingCore";
 import { JabzenWorkspace } from "@/components/workspace/JabzenWorkspace";
 import { INITIAL_MEMORIES } from "@/lib/workspace-data";
@@ -223,6 +222,9 @@ export function JabzenUniverse() {
       setDatabaseSchemaReady(healthData?.connections?.databaseSchemaReady ?? null);
 
       const sessionData = (await sessionRes.json()) as SessionStatus;
+      if (!sessionRes.ok || !Array.isArray(sessionData?.workspaces)) {
+        throw new Error("Workspace session unavailable");
+      }
       setSession(sessionData);
 
       if (sessionData.authenticated && sessionData.workspaces.length > 0) {
@@ -1476,9 +1478,7 @@ export function JabzenUniverse() {
   };
 
   return (
-    <main className="relative min-h-screen w-full overflow-hidden flex items-center justify-center">
-      {/* 1. Infinite Cosmic Galaxy Background */}
-      <GalaxyCanvas dimmed={workspaceOpen} />
+    <main className="relative bg-white min-h-[100dvh] w-full overflow-hidden flex items-center justify-center">
 
       {/* 2. Centered Living AI Intelligence Core (Only visible element on default homepage) */}
       <div className="relative z-10 flex items-center justify-center">

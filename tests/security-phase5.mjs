@@ -57,10 +57,11 @@ test("Markdown renderer never uses dangerouslySetInnerHTML and enforces URL allo
   assert.match(mdSrc, /u\.protocol === "https:" \|\| u\.protocol === "http:" \|\| u\.protocol === "mailto:"/);
 });
 
-test("Silent cosmic homepage restriction remains intact in Phase 5", () => {
+test("Silent monochrome homepage restriction remains intact in Phase 5", () => {
   const pageSrc = readProjectFile("src/app/page.tsx");
   const uniSrc = readProjectFile("src/components/cosmos/JabzenUniverse.tsx");
   assert.match(pageSrc, /JabzenUniverse/);
-  assert.match(uniSrc, /<GalaxyCanvas dimmed=\{workspaceOpen\} \/>/);
+  assert.doesNotMatch(uniSrc, /<GalaxyCanvas/);
+  assert.match(uniSrc, /<main className="relative bg-white/);
   assert.match(uniSrc, /<LivingCore/);
 });

@@ -84,7 +84,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   };
 
   return (
-    <div className="my-2 rounded-xl border border-slate-800 bg-[#040712] overflow-hidden">
+    <div className="my-2 rounded-xl border border-slate-800 bg-white overflow-hidden">
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-slate-800/80 text-[10px] font-mono text-slate-400">
         <span>{language || "code"}</span>
         <button

@@ -1,63 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="JABZEN AI Logo">
-  <defs>
-    <linearGradient id="jabzen-stroke" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38BDF8" />
-      <stop offset="55%" stop-color="#2563EB" />
-      <stop offset="100%" stop-color="#06B6D4" />
-    </linearGradient>
-    <linearGradient id="jabzen-core" x1="24" y1="24" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#67E8F9" />
-      <stop offset="100%" stop-color="#2563EB" />
-    </linearGradient>
-  </defs>
-  <!-- Precision hex-grid intelligence frame -->
-  <path
-    d="M32 5L54.5 18V46L32 59L9.5 46V18L32 5Z"
-    stroke="url(#jabzen-stroke)"
-    stroke-width="2.2"
-    stroke-linejoin="round"
-    fill="#070D1B"
-  />
-  <!-- Subtle inner orbital ring -->
-  <circle
-    cx="32"
-    cy="32"
-    r="15.5"
-    stroke="#38BDF8"
-    stroke-opacity="0.22"
-    stroke-width="1.2"
-    stroke-dasharray="4 3"
-  />
-  <!-- Network connectivity pathways forming an abstract J-circuit -->
-  <path
-    d="M42 18V35.5C42 41.299 37.299 46 31.5 46C27.2 46 23.5 43.4 22 39.7"
-    stroke="url(#jabzen-stroke)"
-    stroke-width="2.6"
-    stroke-linecap="round"
-  />
-  <path
-    d="M21 23L32 32L42 18"
-    stroke="#38BDF8"
-    stroke-opacity="0.65"
-    stroke-width="1.6"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
-  <path
-    d="M32 32L22 39.7"
-    stroke="#2563EB"
-    stroke-opacity="0.7"
-    stroke-width="1.5"
-    stroke-linecap="round"
-  />
-  <!-- Peripheral network nodes -->
-  <circle cx="42" cy="18" r="2.8" fill="#38BDF8" />
-  <circle cx="21" cy="23" r="2.4" fill="#2563EB" />
-  <circle cx="22" cy="39.7" r="2.6" fill="#06B6D4" />
-  <!-- Central Intelligence Node -->
-  <path
-    d="M32 25.5L38.5 32L32 38.5L25.5 32L32 25.5Z"
-    fill="url(#jabzen-core)"
-  />
-  <circle cx="32" cy="32" r="2.2" fill="#050811" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="268 279 1060 1060"><title>jabzen digital twin.</title>
+<path fill="none" stroke="black" stroke-width="8" d="M798.0 572.0L798.0 299.0 M817.8 572.8L840.5 302.8 M837.5 575.3L882.1 312.1 M856.9 579.4L921.8 326.6 M875.9 585.2L958.8 347.2 M894.4 592.5L992.4 372.3 M912.2 601.3L1022.0 401.5 M929.2 611.6L1047.6 433.4 M945.2 623.3L1070.1 465.7 M960.2 636.2L1088.9 499.2 M974.1 650.4L1107.9 530.0 M986.8 665.7L1129.4 557.5 M998.1 682.0L1153.5 583.4 M1008.0 699.2L1182.6 607.9 M1016.5 717.2L1215.6 633.5 M1023.4 735.8L1248.8 662.5 M1028.7 754.9L1278.9 696.2 M1032.5 774.4L1292.6 736.0 M1034.5 794.1L1283.0 778.5 M1034.9 814.0L1256.9 818.6 M1033.7 833.8L1227.6 854.2 M1030.8 853.4L1204.7 886.6 M1026.3 872.7L1187.1 917.6 M1020.1 891.6L1174.8 949.1 M1012.4 909.9L1166.3 982.3 M1003.2 927.5L1160.9 1018.5 M992.6 944.3L1156.0 1057.8 M980.6 960.1L1148.6 1099.0 M967.3 974.8L1135.2 1139.2 M952.9 988.4L1114.3 1175.4 M937.3 1000.7L1087.2 1207.0 M920.8 1011.7L1054.9 1233.3 M903.4 1021.3L1018.1 1252.4 M885.2 1029.4L979.5 1267.4 M866.5 1035.9L940.2 1280.0 M847.3 1040.8L900.3 1290.2 M827.7 1044.1L859.7 1297.1 M807.9 1045.8L818.6 1300.6 M788.1 1045.8L777.4 1300.6 M768.3 1044.1L736.5 1296.1 M748.7 1040.8L695.7 1290.2 M729.5 1035.9L656.4 1278.1 M710.8 1029.4L617.6 1264.6 M692.6 1021.3L581.0 1246.1 M675.2 1011.7L546.2 1224.7 M658.7 1000.7L512.3 1202.2 M643.1 988.4L479.8 1177.7 M628.7 974.8L449.3 1150.4 M615.4 960.1L421.2 1120.7 M603.4 944.3L397.3 1087.5 M592.8 927.5L378.0 1051.5 M583.6 909.9L361.9 1014.2 M575.9 891.6L347.2 976.7 M569.7 872.7L334.7 938.4 M565.2 853.4L324.5 899.3 M562.3 833.8L320.6 859.2 M561.1 814.0L321.1 819.0 M561.5 794.1L326.9 779.4 M563.5 774.4L339.0 741.2 M567.3 754.9L358.9 706.0 M572.6 735.8L383.3 674.3 M579.5 717.2L412.7 647.0 M588.0 699.2L441.7 622.8 M597.9 682.0L469.6 600.6 M609.2 665.7L494.5 578.6 M621.9 650.4L517.8 556.7 M635.8 636.2L538.6 532.7 M650.8 623.3L556.4 504.1 M666.8 611.6L574.4 472.5 M683.8 601.3L593.3 436.6 M701.6 592.5L615.4 398.8 M720.1 585.2L642.8 363.3 M739.1 579.4L676.1 334.4 M758.5 575.3L714.1 313.0 M778.2 572.8L755.3 300.8"/>
+<path fill="black" d="M660 763h13v12h-13z M660 781h13v48q0 20-19 20v-13q6 0 6-7z"/>
+<path fill="none" stroke="black" stroke-width="13" d=" M721 781V830 M720 806a18.5 18.5 0 1 0-37 0a18.5 18.5 0 1 0 37 0 M740 763V830 M781 806a18.5 18.5 0 1 0-37 0a18.5 18.5 0 1 0 37 0 M790 787.5H824V791L796 820V823.5H832 M873 816A18.5 18.5 0 1 1 875 805H840 M891 781V830 M891 806C891 781 928 781 928 806V830"/>
+<path fill="none" stroke="black" stroke-width="2" d="M768 840V862 M768 854.5a6.3 7 0 1 0-12.6 0a6.3 7 0 1 0 12.6 0 M775 848V862M775 842v.7 M793 848V861Q793 871 781 866 M793 854.5a6 7 0 1 0-12 0a6 7 0 1 0 12 0 M800 848V862 M800 842v.7 M809 843V858Q809 862 813 862 M805 848H813 M829 848V862 M829 854.5a6 7 0 1 0-12 0a6 7 0 1 0 12 0 M836 841V862 M852 843V858Q852 862 856 862 M848 848H856 M860 848L865 862L870 848L875 862L880 848 M885 848V862 M885 842v.7 M892 848V862 M892 854Q892 848 898 848Q904 848 904 854V862 M909 861v.7"/>
 </svg>

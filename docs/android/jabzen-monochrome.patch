@@ -1,0 +1,544 @@
+--- a/app/src/main/java/com/example/MainActivity.kt
++++ b/app/src/main/java/com/example/MainActivity.kt
+@@ -22,8 +22,8 @@
+         super.onCreate(savedInstanceState)
+         handleAssistantIntent(intent)
+         enableEdgeToEdge(
+-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
++            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK),
++            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK)
+         )
+         setContent {
+             JabzenTheme {
+--- a/app/src/main/java/com/example/jabzen/ui/components/CosmicComponents.kt
++++ b/app/src/main/java/com/example/jabzen/ui/components/CosmicComponents.kt
+@@ -1,16 +1,8 @@
+ package com.example.jabzen.ui.components
+
+-import androidx.compose.animation.core.FastOutSlowInEasing
+-import androidx.compose.animation.core.LinearEasing
+-import androidx.compose.animation.core.RepeatMode
+-import androidx.compose.animation.core.animateFloat
+ import androidx.compose.animation.core.animateFloatAsState
+-import androidx.compose.animation.core.infiniteRepeatable
+-import androidx.compose.animation.core.rememberInfiniteTransition
+ import androidx.compose.animation.core.spring
+-import androidx.compose.animation.core.tween
+ import androidx.compose.foundation.BorderStroke
+-import androidx.compose.foundation.Canvas
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.Box
+@@ -21,21 +13,14 @@
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.foundation.shape.RoundedCornerShape
+-import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Surface
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.getValue
+-import androidx.compose.runtime.remember
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
+-import androidx.compose.ui.geometry.Offset
+-import androidx.compose.ui.geometry.Size
+-import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.draw.scale
+ import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.StrokeCap
+-import androidx.compose.ui.graphics.drawscope.Stroke
+-import androidx.compose.ui.graphics.drawscope.rotate
+ import androidx.compose.ui.platform.testTag
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.semantics.Role
+@@ -43,87 +28,20 @@
+ import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
+-import androidx.lifecycle.Lifecycle
+-import androidx.lifecycle.compose.LocalLifecycleOwner
+-import androidx.lifecycle.compose.currentStateAsState
+ import com.example.R
+ import com.example.jabzen.domain.CoreState
+ import com.example.ui.theme.CosmicBorder
+-import com.example.ui.theme.CosmicDeep
+ import com.example.ui.theme.CosmicSurface
+ import com.example.ui.theme.CosmicVoid
+-import com.example.ui.theme.NebulaIndigo
+-import com.example.ui.theme.NeuralGold
+-import com.example.ui.theme.SingularityCyan
+-import com.example.ui.theme.SingularityCyanGlow
+-import com.example.ui.theme.VerifiedEmerald
+-import kotlin.math.PI
+-import kotlin.math.cos
+-import kotlin.math.sin
+
+-/**
+- * Full-bleed atmospheric deep-space nebula and starfield backdrop.
+- */
+ @Composable
+ fun CosmicBackdrop(
+     modifier: Modifier = Modifier,
+     content: @Composable () -> Unit
+ ) {
+-    val stars = remember {
+-        List(44) { idx ->
+-            val x = ((idx * 73 + 19) % 100) / 100f
+-            val y = ((idx * 41 + 31) % 100) / 100f
+-            val r = 0.8f + (idx % 3) * 0.65f
+-            val a = 0.14f + (idx % 4) * 0.11f
+-            Triple(Offset(x, y), r, a)
+-        }
+-    }
+-
+-    Box(
+-        modifier = modifier
+-            .fillMaxSize()
+-            .background(CosmicVoid)
+-    ) {
+-        Canvas(modifier = Modifier.fillMaxSize()) {
+-            // Subtle top-center cyan singularity aura
+-            drawRect(
+-                brush = Brush.radialGradient(
+-                    colors = listOf(
+-                        SingularityCyan.copy(alpha = 0.13f),
+-                        NebulaIndigo.copy(alpha = 0.08f),
+-                        Color.Transparent
+-                    ),
+-                    center = Offset(size.width * 0.5f, size.height * 0.19f),
+-                    radius = size.minDimension * 0.85f
+-                )
+-            )
+-            // Subtle bottom-right warm gold depth glow
+-            drawRect(
+-                brush = Brush.radialGradient(
+-                    colors = listOf(
+-                        NeuralGold.copy(alpha = 0.07f),
+-                        Color.Transparent
+-                    ),
+-                    center = Offset(size.width * 0.92f, size.height * 0.86f),
+-                    radius = size.minDimension * 0.65f
+-                )
+-            )
+-            // Ambient cosmic stardust
+-            stars.forEach { (pos, radius, alpha) ->
+-                drawCircle(
+-                    color = Color.White.copy(alpha = alpha),
+-                    radius = radius.dp.toPx(),
+-                    center = Offset(pos.x * size.width, pos.y * size.height)
+-                )
+-            }
+-        }
+-        content()
+-    }
++    Box(modifier = modifier.fillMaxSize().background(CosmicVoid)) { content() }
+ }
+
+-/**
+- * Translucent cosmic obsidian panel with subtle luminous border.
+- */
+ @Composable
+ fun CosmicCard(
+     modifier: Modifier = Modifier,
+@@ -144,10 +62,6 @@
+     }
+ }
+
+-/**
+- * Single Living Intelligence Core — JARVIS-inspired multi-orbital singularity rendered in Canvas.
+- * Dynamically reacts to IDLE, LISTENING (with real mic RMS), THINKING, SPEAKING, and EXECUTING_ACTION.
+- */
+ @Composable
+ fun JabzenCoreOrb(
+     coreState: CoreState,
+@@ -157,69 +71,11 @@
+     orbSize: Dp = 220.dp,
+     lowPowerMode: Boolean = false
+ ) {
+-    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+-    val shouldAnimate = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) &&
+-        (!lowPowerMode || coreState != CoreState.IDLE)
+-
+-    val slowSpin: Float
+-    val fastSpin: Float
+-    val breath: Float
+-    if (shouldAnimate) {
+-        val transition = rememberInfiniteTransition(label = "jabzen_core_loop")
+-        val animatedSlowSpin by transition.animateFloat(
+-            initialValue = 0f,
+-            targetValue = 360f,
+-            animationSpec = infiniteRepeatable(
+-                animation = tween(durationMillis = 14000, easing = LinearEasing),
+-                repeatMode = RepeatMode.Restart
+-            ),
+-            label = "slow_spin"
+-        )
+-        val animatedFastSpin by transition.animateFloat(
+-            initialValue = 360f,
+-            targetValue = 0f,
+-            animationSpec = infiniteRepeatable(
+-                animation = tween(durationMillis = 4800, easing = LinearEasing),
+-                repeatMode = RepeatMode.Restart
+-            ),
+-            label = "fast_spin"
+-        )
+-        val animatedBreath by transition.animateFloat(
+-            initialValue = 0.92f,
+-            targetValue = 1.06f,
+-            animationSpec = infiniteRepeatable(
+-                animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+-                repeatMode = RepeatMode.Reverse
+-            ),
+-            label = "breath"
+-        )
+-        slowSpin = animatedSlowSpin
+-        fastSpin = animatedFastSpin
+-        breath = animatedBreath
+-    } else {
+-        slowSpin = 28f
+-        fastSpin = 140f
+-        breath = 1.0f
+-    }
+-
+     val smoothRms by animateFloatAsState(
+         targetValue = if (coreState == CoreState.LISTENING) rmsAmplitude.coerceIn(0f, 1f) else 0f,
+         animationSpec = spring(stiffness = 260f),
+         label = "rms_smooth"
+     )
+-
+-    val primaryGlow = when (coreState) {
+-        CoreState.IDLE -> SingularityCyan
+-        CoreState.LISTENING -> SingularityCyanGlow
+-        CoreState.THINKING -> NebulaIndigo
+-        CoreState.SPEAKING -> NeuralGold
+-        CoreState.EXECUTING_ACTION -> VerifiedEmerald
+-    }
+-    val secondaryGlow = when (coreState) {
+-        CoreState.SPEAKING -> SingularityCyan
+-        CoreState.EXECUTING_ACTION -> SingularityCyan
+-        else -> NeuralGold
+-    }
+
+     val cdText = stringResource(R.string.cd_core_orb)
+
+@@ -232,129 +88,21 @@
+             .clickable(role = Role.Button, onClick = onTapCore),
+         contentAlignment = Alignment.Center
+     ) {
+-        Canvas(modifier = Modifier.fillMaxSize()) {
+-            val center = Offset(size.width / 2f, size.height / 2f)
+-            val baseRadius = size.minDimension * 0.25f * breath * (1f + smoothRms * 0.22f)
+-
+-            // Outer ambient nebula halo
+-            drawCircle(
+-                brush = Brush.radialGradient(
+-                    colors = listOf(
+-                        primaryGlow.copy(alpha = 0.34f + smoothRms * 0.22f),
+-                        secondaryGlow.copy(alpha = 0.12f),
+-                        Color.Transparent
+-                    ),
+-                    center = center,
+-                    radius = size.minDimension * 0.5f
+-                ),
+-                radius = size.minDimension * 0.5f,
+-                center = center
+-            )
+-
+-            // Acoustic listening shockwaves
+-            if (coreState == CoreState.LISTENING || coreState == CoreState.SPEAKING) {
+-                for (wave in 1..2) {
+-                    val waveRadius = baseRadius * (1.35f + wave * 0.28f + smoothRms * 0.25f)
+-                    drawCircle(
+-                        color = primaryGlow.copy(alpha = (0.32f / wave)),
+-                        radius = waveRadius.coerceAtMost(size.minDimension * 0.48f),
+-                        center = center,
+-                        style = Stroke(width = 1.6.dp.toPx())
+-                    )
+-                }
+-            }
+-
+-            // Outer calibrated orbital ring
+-            rotate(degrees = slowSpin, pivot = center) {
+-                val ringDiameter = size.minDimension * 0.80f
+-                val topLeft = Offset(center.x - ringDiameter / 2f, center.y - ringDiameter / 2f)
+-                drawArc(
+-                    color = primaryGlow.copy(alpha = 0.58f),
+-                    startAngle = 15f,
+-                    sweepAngle = 115f,
+-                    useCenter = false,
+-                    topLeft = topLeft,
+-                    size = Size(ringDiameter, ringDiameter),
+-                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+-                )
+-                drawArc(
+-                    color = secondaryGlow.copy(alpha = 0.50f),
+-                    startAngle = 195f,
+-                    sweepAngle = 110f,
+-                    useCenter = false,
+-                    topLeft = topLeft,
+-                    size = Size(ringDiameter, ringDiameter),
+-                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+-                )
+-            }
+-
+-            // Counter-rotating inner elliptical plasma orbit
+-            val innerAngle = if (coreState == CoreState.THINKING || coreState == CoreState.EXECUTING_ACTION) {
+-                fastSpin * 2f
+-            } else {
+-                fastSpin
+-            }
+-            rotate(degrees = innerAngle, pivot = center) {
+-                val ovalW = size.minDimension * 0.72f
+-                val ovalH = size.minDimension * 0.42f
+-                drawOval(
+-                    color = primaryGlow.copy(alpha = 0.72f),
+-                    topLeft = Offset(center.x - ovalW / 2f, center.y - ovalH / 2f),
+-                    size = Size(ovalW, ovalH),
+-                    style = Stroke(width = 1.8.dp.toPx())
+-                )
+-            }
+-
+-            // Second tilted harmonic gold orbit
+-            rotate(degrees = -slowSpin * 1.4f + 58f, pivot = center) {
+-                val ovalW = size.minDimension * 0.68f
+-                val ovalH = size.minDimension * 0.36f
+-                drawOval(
+-                    color = secondaryGlow.copy(alpha = 0.56f),
+-                    topLeft = Offset(center.x - ovalW / 2f, center.y - ovalH / 2f),
+-                    size = Size(ovalW, ovalH),
+-                    style = Stroke(width = 1.4.dp.toPx())
+-                )
+-            }
+-
+-            // Orbiting telemetry nodes
+-            for (node in 0 until 4) {
+-                val rad = ((slowSpin + node * 90f) * PI / 180.0)
+-                val orbitR = size.minDimension * 0.36f
+-                val nodeOffset = Offset(
+-                    x = center.x + (cos(rad) * orbitR).toFloat(),
+-                    y = center.y + (sin(rad) * orbitR).toFloat()
+-                )
+-                drawCircle(
+-                    color = if (node % 2 == 0) primaryGlow else secondaryGlow,
+-                    radius = 2.8.dp.toPx(),
+-                    center = nodeOffset
+-                )
+-            }
+-
+-            // Core singularity sphere
+-            drawCircle(
+-                brush = Brush.radialGradient(
+-                    colors = listOf(
+-                        Color.White,
+-                        primaryGlow,
+-                        primaryGlow.copy(alpha = 0.38f),
+-                        CosmicDeep.copy(alpha = 0.1f)
+-                    ),
+-                    center = center,
+-                    radius = baseRadius * 1.15f
+-                ),
+-                radius = baseRadius,
+-                center = center
+-            )
+-
+-            // Crisp luminous inner iris ring
+-            drawCircle(
+-                color = Color.White.copy(alpha = 0.85f),
+-                radius = baseRadius * 0.55f,
+-                center = center,
+-                style = Stroke(width = 1.2.dp.toPx())
+-            )
+-        }
++        val scale by animateFloatAsState(
++            targetValue = when {
++                lowPowerMode -> 1f
++                coreState == CoreState.LISTENING -> 0.93f + 0.07f * smoothRms
++                coreState == CoreState.IDLE -> 1f
++                else -> 0.96f
++            },
++            label = "core_size"
++        )
++        androidx.compose.foundation.Image(
++            painter = androidx.compose.ui.res.painterResource(
++                if (orbSize < 160.dp) R.drawable.jabzen_small else R.drawable.jabzen_twin
++            ),
++            contentDescription = null,
++            modifier = Modifier.fillMaxSize().scale(scale)
++        )
+     }
+ }
+--- a/app/src/main/java/com/example/jabzen/ui/screens/CoreScreen.kt
++++ b/app/src/main/java/com/example/jabzen/ui/screens/CoreScreen.kt
+@@ -213,7 +213,7 @@
+                         .background(dotColor)
+                 )
+                 Text(
+-                    text = "JABZEN",
++                    text = "jabzen",
+                     style = MaterialTheme.typography.titleLarge,
+                     color = StarlightPrimary
+                 )
+--- a/app/src/main/java/com/example/ui/theme/Color.kt
++++ b/app/src/main/java/com/example/ui/theme/Color.kt
+@@ -2,26 +2,26 @@
+
+ import androidx.compose.ui.graphics.Color
+
+-// Obsidian Cosmic Palette for JABZEN AI
+-val CosmicVoid = Color(0xFF05070E)
+-val CosmicDeep = Color(0xFF0A0F1D)
+-val CosmicSurface = Color(0xFF10182B)
+-val CosmicSurfaceElevated = Color(0xFF17223B)
+-val CosmicBorder = Color(0xFF243456)
++// Digital Twin Palette for JABZEN AI
++val CosmicVoid = Color(0xFFFFFFFF)
++val CosmicDeep = Color(0xFFF9F9F9)
++val CosmicSurface = Color(0xFFF4F4F4)
++val CosmicSurfaceElevated = Color(0xFFECECEC)
++val CosmicBorder = Color(0xFFD6D6D6)
+
+-val SingularityCyan = Color(0xFF22D3EE)
+-val SingularityCyanDim = Color(0xFF0E7490)
+-val SingularityCyanGlow = Color(0xFF67E8F9)
++val SingularityCyan = Color(0xFF111111)
++val SingularityCyanDim = Color(0xFFEEEEEE)
++val SingularityCyanGlow = Color(0xFF202020)
+
+-val NeuralGold = Color(0xFFF59E0B)
+-val NeuralGoldSoft = Color(0xFFFCD34D)
++val NeuralGold = Color(0xFF292929)
++val NeuralGoldSoft = Color(0xFF222222)
+
+-val NebulaIndigo = Color(0xFF6366F1)
+-val NebulaViolet = Color(0xFF8B5CF6)
++val NebulaIndigo = Color(0xFF333333)
++val NebulaViolet = Color(0xFF505050)
+
+-val VerifiedEmerald = Color(0xFF10B981)
+-val AlertCrimson = Color(0xFFF43F5E)
++val VerifiedEmerald = Color(0xFF126344)
++val AlertCrimson = Color(0xFFA42433)
+
+-val StarlightPrimary = Color(0xFFF1F5F9)
+-val StarlightSecondary = Color(0xFF94A3B8)
+-val StarlightMuted = Color(0xFF64748B)
++val StarlightPrimary = Color(0xFF0A0A0A)
++val StarlightSecondary = Color(0xFF404040)
++val StarlightMuted = Color(0xFF636363)
+--- a/app/src/main/java/com/example/ui/theme/Theme.kt
++++ b/app/src/main/java/com/example/ui/theme/Theme.kt
+@@ -3,11 +3,11 @@
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Shapes
+-import androidx.compose.material3.darkColorScheme
++import androidx.compose.material3.lightColorScheme
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.unit.dp
+
+-private val JabzenCosmicColorScheme = darkColorScheme(
++private val JabzenCosmicColorScheme = lightColorScheme(
+     primary = SingularityCyan,
+     onPrimary = CosmicVoid,
+     primaryContainer = SingularityCyanDim,
+@@ -17,7 +17,7 @@
+     secondaryContainer = ColorTokens.GoldContainer,
+     onSecondaryContainer = NeuralGoldSoft,
+     tertiary = NebulaIndigo,
+-    onTertiary = StarlightPrimary,
++    onTertiary = CosmicVoid,
+     tertiaryContainer = ColorTokens.IndigoContainer,
+     onTertiaryContainer = StarlightPrimary,
+     background = CosmicVoid,
+@@ -34,13 +34,13 @@
+     outline = CosmicBorder,
+     outlineVariant = ColorTokens.SubtleBorder,
+     error = AlertCrimson,
+-    onError = StarlightPrimary
++    onError = CosmicVoid
+ )
+
+ private object ColorTokens {
+-    val GoldContainer = androidx.compose.ui.graphics.Color(0xFF332308)
+-    val IndigoContainer = androidx.compose.ui.graphics.Color(0xFF1D214A)
+-    val SubtleBorder = androidx.compose.ui.graphics.Color(0xFF18223A)
++    val GoldContainer = androidx.compose.ui.graphics.Color(0xFFEEEEEE)
++    val IndigoContainer = androidx.compose.ui.graphics.Color(0xFFF1F1F1)
++    val SubtleBorder = androidx.compose.ui.graphics.Color(0xFFDCDCDC)
+ }
+
+ private val JabzenShapes = Shapes(
+--- a/app/src/main/res/drawable/ic_launcher_background.xml
++++ b/app/src/main/res/drawable/ic_launcher_background.xml
+@@ -1,5 +1 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<shape xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:shape="rectangle">
+-    <solid android:color="#05070E" />
+-</shape>
++<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="#FFFFFF"/></shape>
+--- a/app/src/main/res/drawable/ic_launcher_foreground.xml
++++ b/app/src/main/res/drawable/ic_launcher_foreground.xml
+@@ -1,8 +1,6 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+-    <item
+-        android:width="66dp"
+-        android:height="66dp"
+-        android:drawable="@drawable/jabzen_core_icon_1797097614327"
+-        android:gravity="center" />
+-</layer-list>
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="1740" android:viewportHeight="1740">
++  <group android:translateX="72" android:translateY="61">
++    <path android:pathData="M798.0 612.0L798.0 299.0 M845.1 617.7L917.2 325.5 M889.6 634.6L1014.1 397.3 M928.6 661.5L1079.8 490.9 M960.1 697.1L1144.5 569.8 M982.2 739.1L1221.6 648.4 M993.6 785.3L1294.4 748.7 M993.6 832.7L1226.9 861.1 M982.2 878.9L1173.9 951.6 M960.1 920.9L1156.8 1056.7 M928.6 956.5L1119.0 1171.3 M889.6 983.4L1028.0 1247.3 M845.1 1000.3L915.7 1286.7 M798.0 1006.0L798.0 1301.0 M750.9 1000.3L680.3 1286.7 M706.4 983.4L571.2 1241.1 M667.4 956.5L475.1 1173.5 M635.9 920.9L396.4 1086.2 M613.8 878.9L348.3 979.6 M602.4 832.7L321.5 866.9 M602.4 785.3L337.4 753.1 M613.8 739.1L407.2 660.8 M635.9 697.1L477.9 588.0 M667.4 661.5L546.7 525.3 M706.4 634.6L600.5 432.7 M750.9 617.7L680.7 333.2" android:strokeColor="#000000" android:strokeWidth="27"/>
++    <path android:pathData="M775 686h55v50h-55z M775 760h55v115q0 88-88 88v-52q33 0 33-36z" android:fillColor="#000000"/>
++  </group>
++</vector>
+--- /dev/null
++++ b/app/src/main/res/drawable/jabzen_small.xml
+@@ -0,0 +1,6 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="1060" android:viewportHeight="1060">
++  <group android:translateX="-268" android:translateY="-279">
++    <path android:pathData="M798.0 612.0L798.0 299.0 M845.1 617.7L917.2 325.5 M889.6 634.6L1014.1 397.3 M928.6 661.5L1079.8 490.9 M960.1 697.1L1144.5 569.8 M982.2 739.1L1221.6 648.4 M993.6 785.3L1294.4 748.7 M993.6 832.7L1226.9 861.1 M982.2 878.9L1173.9 951.6 M960.1 920.9L1156.8 1056.7 M928.6 956.5L1119.0 1171.3 M889.6 983.4L1028.0 1247.3 M845.1 1000.3L915.7 1286.7 M798.0 1006.0L798.0 1301.0 M750.9 1000.3L680.3 1286.7 M706.4 983.4L571.2 1241.1 M667.4 956.5L475.1 1173.5 M635.9 920.9L396.4 1086.2 M613.8 878.9L348.3 979.6 M602.4 832.7L321.5 866.9 M602.4 785.3L337.4 753.1 M613.8 739.1L407.2 660.8 M635.9 697.1L477.9 588.0 M667.4 661.5L546.7 525.3 M706.4 634.6L600.5 432.7 M750.9 617.7L680.7 333.2" android:strokeColor="#000000" android:strokeWidth="27"/>
++    <path android:pathData="M775 686h55v50h-55z M775 760h55v115q0 88-88 88v-52q33 0 33-36z" android:fillColor="#000000"/>
++  </group>
++</vector>
+--- /dev/null
++++ b/app/src/main/res/drawable/jabzen_twin.xml
+@@ -0,0 +1,8 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="1060" android:viewportHeight="1060">
++  <group android:translateX="-268" android:translateY="-279">
++    <path android:pathData="M798.0 572.0L798.0 299.0 M817.8 572.8L840.5 302.8 M837.5 575.3L882.1 312.1 M856.9 579.4L921.8 326.6 M875.9 585.2L958.8 347.2 M894.4 592.5L992.4 372.3 M912.2 601.3L1022.0 401.5 M929.2 611.6L1047.6 433.4 M945.2 623.3L1070.1 465.7 M960.2 636.2L1088.9 499.2 M974.1 650.4L1107.9 530.0 M986.8 665.7L1129.4 557.5 M998.1 682.0L1153.5 583.4 M1008.0 699.2L1182.6 607.9 M1016.5 717.2L1215.6 633.5 M1023.4 735.8L1248.8 662.5 M1028.7 754.9L1278.9 696.2 M1032.5 774.4L1292.6 736.0 M1034.5 794.1L1283.0 778.5 M1034.9 814.0L1256.9 818.6 M1033.7 833.8L1227.6 854.2 M1030.8 853.4L1204.7 886.6 M1026.3 872.7L1187.1 917.6 M1020.1 891.6L1174.8 949.1 M1012.4 909.9L1166.3 982.3 M1003.2 927.5L1160.9 1018.5 M992.6 944.3L1156.0 1057.8 M980.6 960.1L1148.6 1099.0 M967.3 974.8L1135.2 1139.2 M952.9 988.4L1114.3 1175.4 M937.3 1000.7L1087.2 1207.0 M920.8 1011.7L1054.9 1233.3 M903.4 1021.3L1018.1 1252.4 M885.2 1029.4L979.5 1267.4 M866.5 1035.9L940.2 1280.0 M847.3 1040.8L900.3 1290.2 M827.7 1044.1L859.7 1297.1 M807.9 1045.8L818.6 1300.6 M788.1 1045.8L777.4 1300.6 M768.3 1044.1L736.5 1296.1 M748.7 1040.8L695.7 1290.2 M729.5 1035.9L656.4 1278.1 M710.8 1029.4L617.6 1264.6 M692.6 1021.3L581.0 1246.1 M675.2 1011.7L546.2 1224.7 M658.7 1000.7L512.3 1202.2 M643.1 988.4L479.8 1177.7 M628.7 974.8L449.3 1150.4 M615.4 960.1L421.2 1120.7 M603.4 944.3L397.3 1087.5 M592.8 927.5L378.0 1051.5 M583.6 909.9L361.9 1014.2 M575.9 891.6L347.2 976.7 M569.7 872.7L334.7 938.4 M565.2 853.4L324.5 899.3 M562.3 833.8L320.6 859.2 M561.1 814.0L321.1 819.0 M561.5 794.1L326.9 779.4 M563.5 774.4L339.0 741.2 M567.3 754.9L358.9 706.0 M572.6 735.8L383.3 674.3 M579.5 717.2L412.7 647.0 M588.0 699.2L441.7 622.8 M597.9 682.0L469.6 600.6 M609.2 665.7L494.5 578.6 M621.9 650.4L517.8 556.7 M635.8 636.2L538.6 532.7 M650.8 623.3L556.4 504.1 M666.8 611.6L574.4 472.5 M683.8 601.3L593.3 436.6 M701.6 592.5L615.4 398.8 M720.1 585.2L642.8 363.3 M739.1 579.4L676.1 334.4 M758.5 575.3L714.1 313.0 M778.2 572.8L755.3 300.8" android:strokeColor="#000000" android:strokeWidth="8"/>
++    <path android:pathData="M660 763h13v12h-13z M660 781h13v48q0 20-19 20v-13q6 0 6-7z" android:fillColor="#000000"/>
++    <path android:pathData=" M721 781V830 M720 806a18.5 18.5 0 1 0-37 0a18.5 18.5 0 1 0 37 0 M740 763V830 M781 806a18.5 18.5 0 1 0-37 0a18.5 18.5 0 1 0 37 0 M790 787.5H824V791L796 820V823.5H832 M873 816A18.5 18.5 0 1 1 875 805H840 M891 781V830 M891 806C891 781 928 781 928 806V830" android:strokeColor="#000000" android:strokeWidth="13"/>
++    <path android:pathData="M768 840V862 M768 854.5a6.3 7 0 1 0-12.6 0a6.3 7 0 1 0 12.6 0 M775 848V862M775 842v.7 M793 848V861Q793 871 781 866 M793 854.5a6 7 0 1 0-12 0a6 7 0 1 0 12 0 M800 848V862 M800 842v.7 M809 843V858Q809 862 813 862 M805 848H813 M829 848V862 M829 854.5a6 7 0 1 0-12 0a6 7 0 1 0 12 0 M836 841V862 M852 843V858Q852 862 856 862 M848 848H856 M860 848L865 862L870 848L875 862L880 848 M885 848V862 M885 842v.7 M892 848V862 M892 854Q892 848 898 848Q904 848 904 854V862 M909 861v.7" android:strokeColor="#000000" android:strokeWidth="2"/>
++  </group>
++</vector>
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi-v24/ic_launcher.xml
+@@ -0,0 +1,4 @@
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:drawable="@drawable/ic_launcher_background"/>
++    <item android:drawable="@drawable/ic_launcher_foreground"/>
++</layer-list>
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi-v24/ic_launcher_round.xml
+@@ -0,0 +1,4 @@
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:drawable="@drawable/ic_launcher_background"/>
++    <item android:drawable="@drawable/ic_launcher_foreground"/>
++</layer-list>
+--- a/app/src/main/res/values/themes.xml
++++ b/app/src/main/res/values/themes.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <style name="Theme.JabzenAi" parent="android:Theme.DeviceDefault.NoActionBar">
+-        <item name="android:windowBackground">@android:color/black</item>
++    <style name="Theme.JabzenAi" parent="android:Theme.DeviceDefault.Light.NoActionBar">
++        <item name="android:windowBackground">@android:color/white</item>
+         <item name="android:statusBarColor">@android:color/transparent</item>
+         <item name="android:navigationBarColor">@android:color/transparent</item>
+     </style>

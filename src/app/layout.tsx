@@ -22,7 +22,7 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: "JABZEN",
-  description: "JABZEN AI — Your Personal Intelligence.",
+  description: "jabzen digital twin. — Your Personal Intelligence.",
   icons: {
     icon: "/brand/favicon.svg",
   },
@@ -36,9 +36,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable} dark`}
+      className={`${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="font-sans bg-[#03050b] text-slate-100 selection:bg-indigo-500/30 selection:text-indigo-100">
+      <body className="font-sans bg-white text-slate-100 selection:bg-indigo-500/30 selection:text-indigo-100">
         {children}
       </body>
     </html>

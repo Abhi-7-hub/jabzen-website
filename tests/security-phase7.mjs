@@ -73,13 +73,21 @@ test("Capability Registry and Cognitive Pipeline enforce honesty on planned exte
   assert.match(cogCode, /Instruction Precedence \(Highest -> Lowest\)/);
 });
 
-test("Silent cosmic homepage remains strictly minimal and unchanged in Phase 7", () => {
+test("Silent monochrome homepage remains strictly minimal in Phase 7", () => {
   const page = fs.readFileSync(path.join(root, "src/app/page.tsx"), "utf8");
   const uni = fs.readFileSync(path.join(root, "src/components/cosmos/JabzenUniverse.tsx"), "utf8");
   assert.match(page, /<JabzenUniverse\s*\/>/);
   assert.doesNotMatch(page, /<nav|<header|<footer/i);
-  assert.match(uni, /<GalaxyCanvas dimmed=\{workspaceOpen\} \/>/);
+  assert.doesNotMatch(uni, /<GalaxyCanvas/);
+  assert.match(uni, /<main className="relative bg-white/);
   assert.match(uni, /<LivingCore/);
+  const core = fs.readFileSync(path.join(root, "src/components/cosmos/LivingCore.tsx"), "utf8");
+  assert.match(core, /className="twin-core"/);
+  assert.match(core, /onDoubleClick=\{handleDoubleClick\}/);
+  assert.match(core, /onKeyDown=\{handleKeyDown\}/);
+  const css = fs.readFileSync(path.join(root, "src/app/globals.css"), "utf8");
+  assert.ok(css.includes("/brand/jabzen-ai-logo.svg"));
+  assert.ok(css.includes("prefers-reduced-motion"));
 });
 
 test("Gemini adapter prevents mid-stream truncation, email drafts are allowed, and creator identity is server-verified", () => {
