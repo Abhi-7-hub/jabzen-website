@@ -149,3 +149,27 @@ test("Phase 7 stabilization fixes harden env resilience, middleware speed, conse
   const rateLimit = fs.readFileSync(path.join(root, "src/lib/ai/rate-limit.ts"), "utf8");
   assert.match(rateLimit, /pruneExpiredBuckets/);
 });
+
+test("Frontend monochrome light contrast and lazy-loaded workspace architecture stay consistent", () => {
+  const layout = fs.readFileSync(path.join(root, "src/app/layout.tsx"), "utf8");
+  assert.match(layout, /bg-white text-\[#111\]/);
+
+  const uni = fs.readFileSync(path.join(root, "src/components/cosmos/JabzenUniverse.tsx"), "utf8");
+  assert.match(uni, /next\/dynamic/);
+  assert.match(uni, /requestIdleCallback/);
+
+  for (const rel of [
+    "src/components/cosmos/JabzenUniverse.tsx",
+    "src/components/cosmos/LivingCore.tsx",
+    "src/components/workspace/JabzenWorkspace.tsx",
+    "src/components/workspace/MarkdownMessage.tsx",
+    "src/components/workspace/AppShortcuts.tsx",
+  ]) {
+    const src = fs.readFileSync(path.join(root, rel), "utf8");
+    assert.doesNotMatch(
+      src,
+      /\b(?:text-slate-[123]00|text-indigo-|bg-slate-9|border-slate-[78]00|text-yellow-|bg-indigo-)\b/,
+      `${rel} must not contain leftover dark-on-light contrast classes`
+    );
+  }
+});

@@ -71,6 +71,37 @@ test("authenticated transaction boundaries with all repository migrations", asyn
   assert.equal(recovered.text, "answer");
   assert.equal(recovered.prior, "completed");
   assert.ok(recovered.attempt);
+  await t.test("shared workspace isolates private semantic recall, conversations, DNA and deletion receipts", async () => {
+    const peer = crypto.randomUUID();
+    const vector = JSON.stringify([1, ...Array(767).fill(0)]);
+    const memory = await one(
+      `insert into memory_records(owner_id,workspace_id,category,title,content,source,
+          confirmation_status,visibility,embedding)
+       values(auth.uid(),$1,'preference','fixture','private sample','android',
+          'confirmed','private',$2::extensions.vector) returning id,sync_revision`,
+      [ws, vector],
+    );
+    const recall = () => one(
+      "select id from search_memories_hybrid($1,'',$2::extensions.vector) where id=$3",
+      [ws, vector, memory.id],
+    );
+    assert.equal((await recall()).id, memory.id);
+    await one("select mark_memories_retrieved($1,array[$2::uuid])", [ws, memory.id]);
+    assert.equal((await one("select sync_revision from memory_records where id=$1", [memory.id])).sync_revision, memory.sync_revision);
+    await db.exec("reset role");
+    await db.query("insert into auth.users(id) values ($1)", [peer]);
+    await db.query("insert into workspace_memberships(workspace_id,user_id) values ($1,$2)", [ws, peer]);
+    await db.exec(`set role authenticated; set app.actor='${peer}'`);
+    assert.equal((await one("select id from workspaces where id=$1", [ws])).id, ws);
+    assert.equal(await recall(), undefined);
+    assert.equal(await one("select id from conversation_messages where conversation_id=$1", [first.conversationId]), undefined);
+    assert.equal(await one("select android_dna from user_preferences where user_id=$1", [actor]), undefined);
+    assert.equal(await one("select id from sync_tombstones where id=$1", [task]), undefined);
+    await db.exec(`set app.actor='${actor}'`);
+    await db.query("delete from memory_records where id=$1", [memory.id]);
+    assert.equal(await recall(), undefined);
+    assert.equal((await one("select kind from sync_tombstones where id=$1", [memory.id])).kind, "MEMORY");
+  });
   const patch = { response_length: "concise" };
   const propose = async () =>
     (

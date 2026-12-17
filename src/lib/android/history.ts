@@ -1,3 +1,4 @@
+import { visibleTurnStatus } from "@/lib/ai/turn-status";
 import { z } from "zod";
 import { fail, json, type Scope } from "./http";
 
@@ -17,7 +18,7 @@ export async function historyPage(
       ? db
           .from("conversation_messages")
           .select(
-            "id,conversation_id,workspace_id,role,content,status,client_request_id,created_at",
+            "id,conversation_id,workspace_id,role,content,status,client_request_id,created_at,metadata",
           )
           .eq("conversation_id", id.parse(params.get("conversation_id")))
           .in("role", ["user", "assistant"])
@@ -31,7 +32,11 @@ export async function historyPage(
   return json({
     user_id: user,
     workspace_id: ws,
-    items: data.slice(0, size),
+    items: data.slice(0, size).map((row) => {
+      if (!("metadata" in row)) return row;
+      const { metadata, ...message } = row;
+      return { ...message, status: visibleTurnStatus(message.status, message.created_at, metadata) };
+    }),
     next: data.length > size ? data[size - 1].id : null,
   });
 }

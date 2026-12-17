@@ -277,3 +277,91 @@ for (const [path, table, owner] of [
     },
   );
 }
+
+test("Android history applies the web lease without leaking storage metadata", async (t) => {
+  const expired = new Date(Date.now() - 120000).toISOString();
+  const current = new Date().toISOString();
+  const rows = [undefined, "completed", "error", undefined].map((prior, i) => ({
+    id: crypto.randomUUID(),
+    created_at: expired,
+    status: "streaming",
+    metadata: {
+      prior,
+      started: i === 3 ? current : expired,
+      attempt: "private",
+    },
+  }));
+  fixture(t, () => Response.json(rows));
+  const response = await call(
+    "messages?conversation_id=" + conv,
+    undefined,
+    headers,
+  );
+  const { items } = await response.json();
+  assert.deepEqual(
+    items.map((row) => row.status),
+    ["interrupted", "completed", "error", "streaming"],
+  );
+  assert.ok(items.every((row) => !("metadata" in row)));
+});
+
+test("web and Android consume one saved turn without re-running an action", async (t) => {
+  const { POST: webTurn } = await import(
+    "../src/app/api/ai/chat/stream/route.ts"
+  );
+  const key = crypto.randomUUID();
+  const saved = {
+    conversationId: conv,
+    conversationTitle: "Test",
+    assistantMessageId: crypto.randomUUID(),
+    userMessageId: crypto.randomUUID(),
+    text: "One saved response",
+    replay: true,
+    isNewConversation: false,
+  };
+  const claims = [];
+  fixture(t, (url, opt) => {
+    if (url.pathname !== "/rest/v1/rpc/claim_chat_turn")
+      return Response.json({}, { status: 404 });
+    claims.push(JSON.parse(opt.body));
+    return Response.json(saved);
+  });
+  const web = await webTurn(
+    new Request("http://localhost/api/ai/chat/stream", {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        workspaceId: ws,
+        conversationId: conv,
+        message: "Open camera",
+        language: "en",
+        clientRequestId: key,
+      }),
+    }),
+  );
+  assert.equal(web.status, 200);
+  const events = await web.text();
+  assert.ok(
+    events.includes(saved.assistantMessageId) && events.includes(saved.text),
+  );
+  const android = await call(
+    "intelligence/chat",
+    {
+      conversation_id: conv,
+      message: "Open camera",
+      language: "en",
+      client_message_id: key,
+    },
+    { ...headers, "X-Account-Id": uid, "X-Idempotency-Key": key },
+  );
+  assert.equal(android.status, 200);
+  const reply = await android.json();
+  assert.equal(reply.message_id, saved.assistantMessageId);
+  assert.equal(reply.conversation_id, conv);
+  assert.equal(reply.reply, saved.text);
+  assert.equal(reply.proposed_action, null);
+  assert.equal(claims.length, 2);
+  assert.equal(claims[0].request_key, key);
+  assert.equal(claims[0].ws, ws);
+  assert.deepEqual(claims[0], claims[1]);
+});

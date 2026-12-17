@@ -266,6 +266,26 @@ export function JabzenWorkspace({
   const [authMode, setAuthMode] = useState<"magic" | "password">("magic");
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [googleAvailable, setGoogleAvailable] = useState(false);
+
+  useEffect(() => {
+    const origin = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!open || activePanel !== "settings" || session.authenticated || !origin || !key) return;
+    const controller = new AbortController();
+    void fetch(origin + "/auth/v1/settings", {
+      headers: { apikey: key },
+      credentials: "omit",
+      redirect: "error",
+      signal: controller.signal,
+    }).then(async (res) => {
+      const settings = res.ok ? await res.json() : null;
+      if (!controller.signal.aborted) setGoogleAvailable(settings?.external?.google === true);
+    }).catch(() => {
+      if (!controller.signal.aborted) setGoogleAvailable(false);
+    });
+    return () => controller.abort();
+  }, [open, activePanel, session.authenticated]);
 
   const [newWsName, setNewWsName] = useState("");
   const [newWsType, setNewWsType] = useState<"personal" | "professional">("professional");
@@ -287,10 +307,18 @@ export function JabzenWorkspace({
     }
   }, []);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const isNearBottomRef = useRef(true);
+  const lastTurnContent = messages.at(-1)?.content || "";
 
   useEffect(() => {
-    if (messages.length) messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages.length, isSending]);
+    if (messages.length > 0 && isNearBottomRef.current) {
+      messagesEndRef.current?.scrollIntoView({
+        behavior: isSending ? "auto" : "smooth",
+        block: "end",
+      });
+    }
+  }, [messages.length, lastTurnContent, isSending]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -406,6 +434,23 @@ export function JabzenWorkspace({
     }
   };
 
+  const handleGoogle = async () => {
+    const client = createSupabaseBrowserClient();
+    if (!client || !googleAvailable || authBusy) return;
+    setAuthBusy(true);
+    setAuthNotice(null);
+    try {
+      const { error } = await client.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.origin + "/auth/callback" },
+      });
+      if (error) throw error;
+    } catch {
+      setAuthNotice("Google sign-in could not start. Try a magic link or sign in with your password.");
+      setAuthBusy(false);
+    }
+  };
+
   const handleSignUp = async () => {
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
@@ -463,28 +508,38 @@ export function JabzenWorkspace({
       className="workspace-dialog w-full max-w-4xl p-3 sm:p-6 m-auto"
     >
       {open && (
-      <div className="glass-surface w-full h-[88dvh] max-h-[800px] rounded-3xl flex flex-col overflow-hidden shadow-2xl">
+      <div className="glass-surface w-full h-[88dvh] max-h-[800px] rounded-3xl flex flex-col overflow-hidden shadow-2xl text-[#111]">
         {/* Minimal Workspace Top Bar */}
-        <header className="px-3 sm:px-6 min-h-14 py-2 flex-wrap border-b border-slate-800/70 flex items-center justify-between gap-3 shrink-0">
+        <header className="px-3 sm:px-6 min-h-14 py-2 flex-wrap border-b border-neutral-200 bg-white flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <h1 id="workspace-title"><JabzenLogo size={32} /></h1>
-            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-indigo-400/20 bg-indigo-500/10 px-2.5 py-0.5 font-mono text-[10px] text-indigo-200 uppercase">
-              <span className="h-1.5 w-1.5 rounded-full bg-indigo-300" />
+            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-[#ECECEC] px-2.5 py-0.5 font-mono text-[10px] text-[#404040] uppercase">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  coreState === "error"
+                    ? "bg-red-600"
+                    : coreState === "completed"
+                      ? "bg-emerald-600"
+                      : coreState === "attention"
+                        ? "bg-amber-600"
+                        : "bg-[#111]"
+                }`}
+              />
               {coreState}
             </span>
             <button
               type="button"
               onClick={() => setActivePanel("settings")}
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/70 px-2.5 py-0.5 font-mono text-[10px] text-slate-300 hover:border-indigo-400/40"
+              className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-[#FAFAFA] px-2.5 py-1 font-mono text-[10px] text-[#404040] hover:border-neutral-400 hover:text-[#111] transition-colors"
               title="Account & Tenant Security"
             >
               <ShieldCheck
                 className={`h-3 w-3 ${
                   session.authenticated
-                    ? "text-emerald-400"
+                    ? "text-emerald-700"
                     : session.supabaseConfigured
-                      ? "text-amber-300"
-                      : "text-slate-500"
+                      ? "text-amber-700"
+                      : "text-[#636363]"
                 }`}
               />
               <span className="truncate max-w-[100px] sm:max-w-[140px]">
@@ -498,14 +553,14 @@ export function JabzenWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <div className="flex rounded-full border border-slate-800 bg-white p-0.5 text-[10px] sm:text-[11px]">
+            <div className="flex rounded-full border border-neutral-200 bg-[#ECECEC] p-0.5 text-[10px] sm:text-[11px]">
               <button
                 type="button"
                 onClick={() => setScope("personal")}
-                className={`rounded-full px-2 py-0.5 sm:px-2.5 sm:py-1 transition-colors ${
+                className={`rounded-full px-2.5 py-1 transition-colors ${
                   scope === "personal"
-                    ? "bg-indigo-600/30 text-indigo-100"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-[#111] text-white font-medium"
+                    : "text-[#404040] hover:text-[#111]"
                 }`}
               >
                 Personal
@@ -513,10 +568,10 @@ export function JabzenWorkspace({
               <button
                 type="button"
                 onClick={() => setScope("professional")}
-                className={`rounded-full px-2 py-0.5 sm:px-2.5 sm:py-1 transition-colors ${
+                className={`rounded-full px-2.5 py-1 transition-colors ${
                   scope === "professional"
-                    ? "bg-indigo-600/30 text-indigo-100"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-[#111] text-white font-medium"
+                    : "text-[#404040] hover:text-[#111]"
                 }`}
               >
                 Professional
@@ -527,17 +582,17 @@ export function JabzenWorkspace({
               type="button"
               onClick={() => setModuleTrayOpen((v) => !v)}
               aria-expanded={moduleTrayOpen}
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/80 px-3 max-[380px]:px-1.5 py-1.5 text-xs text-slate-200 hover:border-indigo-400/40 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full border border-neutral-300 bg-white px-3 max-[380px]:px-2 py-1.5 text-xs text-[#111] hover:bg-[#ECECEC] transition-colors"
             >
-              <Layers className="h-3.5 w-3.5 text-indigo-300" />
+              <Layers className="h-3.5 w-3.5 text-[#111]" />
               <span>{currentPanelMeta?.label || "Conversation"}</span>
             </button>
 
             <button
               type="button"
               onClick={() => dialogRef.current?.close()}
-              aria-label="Return to Galaxy Core"
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/80 px-3 max-[380px]:px-1.5 py-1.5 text-xs text-slate-300 hover:text-slate-50 hover:border-indigo-400/40 transition-colors"
+              aria-label="Return to Core"
+              className="inline-flex items-center gap-1.5 rounded-full border border-neutral-300 bg-white px-3 max-[380px]:px-2 py-1.5 text-xs text-[#404040] hover:text-[#111] hover:bg-[#ECECEC] transition-colors"
             >
               <Minimize2 className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Core</span>
@@ -547,16 +602,16 @@ export function JabzenWorkspace({
 
         {/* Contextual Module Switcher */}
         {moduleTrayOpen && (
-          <div className="border-b border-slate-800/80 bg-white/95 px-4 sm:px-6 py-3 shrink-0">
+          <div className="border-b border-neutral-200 bg-[#FAFAFA] px-4 sm:px-6 py-3 shrink-0">
             <div className="flex items-center justify-between mb-2">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[#636363]">
                 Contextual Modules
               </span>
               <button
                 type="button"
                 aria-label="Close module tray"
                 onClick={() => setModuleTrayOpen(false)}
-                className="text-slate-500 hover:text-slate-300"
+                className="text-[#636363] hover:text-[#111] p-1"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -572,13 +627,19 @@ export function JabzenWorkspace({
                   }}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs border transition-colors ${
                     activePanel === panel.id
-                      ? "border-indigo-400/40 bg-indigo-500/20 text-indigo-100"
-                      : "border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700"
+                      ? "border-[#111] bg-[#111] text-white"
+                      : "border-neutral-300 bg-white text-[#404040] hover:text-[#111] hover:bg-[#ECECEC]"
                   }`}
                 >
                   <span>{panel.label}</span>
                   {panel.tag && (
-                    <span className="font-mono text-[9px] text-slate-500">{panel.tag}</span>
+                    <span
+                      className={`font-mono text-[9px] ${
+                        activePanel === panel.id ? "text-neutral-300" : "text-[#636363]"
+                      }`}
+                    >
+                      {panel.tag}
+                    </span>
                   )}
                 </button>
               ))}
@@ -587,11 +648,11 @@ export function JabzenWorkspace({
         )}
 
         {/* Active Contextual Panel */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 bg-white text-[#111]">
           {dbErrorNotice && (
             <div
               role="status"
-              className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+              className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
             >
               {dbErrorNotice}
             </div>
@@ -600,20 +661,20 @@ export function JabzenWorkspace({
           {activePanel === "conversation" && (
             <div className={`relative h-full flex flex-col gap-3 ${historyOpen && session.authenticated ? "lg:pl-[19rem]" : ""}`}>
               {/* Minimal Conversation Status & Controls Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#636363] font-mono shrink-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span>
+                  <span className="text-[#404040]">
                     {activeWorkspace ? activeWorkspace.name : scope === "personal" ? "Personal" : "Professional · IGPL"}
                   </span>
                   {session.authenticated && (
-                    <span className="text-emerald-400/90">
+                    <span className="text-emerald-700">
                       · {activeConversationId ? "Chat history" : "New chat"}
                     </span>
                   )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="hidden xl:inline">
+                  <span className="hidden xl:inline text-[#636363]">
                     {aiProviderStatus === "available"
                       ? `AI Available · ${aiModel || "Verified"}`
                       : aiProviderStatus === "quota_exceeded"
@@ -631,10 +692,10 @@ export function JabzenWorkspace({
                         type="button"
                         onClick={() => setHistoryOpen((v) => !v)}
                         aria-expanded={historyOpen}
-                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] transition-colors ${
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] transition-colors ${
                           historyOpen
-                            ? "border-indigo-400/50 bg-indigo-500/20 text-indigo-100"
-                            : "border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700"
+                            ? "border-[#111] bg-[#111] text-white"
+                            : "border-neutral-300 bg-white text-[#404040] hover:text-[#111] hover:bg-[#ECECEC]"
                         }`}
                       >
                         <History className="h-3 w-3" />
@@ -647,7 +708,7 @@ export function JabzenWorkspace({
                           onNewConversation();
                           setHistoryOpen(false);
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1 text-[10px] text-slate-300 hover:border-indigo-400/40 disabled:opacity-50"
+                        className="inline-flex items-center gap-1 rounded-lg border border-neutral-300 bg-white px-2.5 py-1 text-[11px] text-[#404040] hover:text-[#111] hover:bg-[#ECECEC] disabled:opacity-50"
                       >
                         <Plus className="h-3 w-3" />
                         <span>New</span>
@@ -659,11 +720,21 @@ export function JabzenWorkspace({
 
               {/* Contextual Workspace Conversation History Panel */}
               {historyOpen && session.authenticated && (
-                <div className="rounded-2xl border border-slate-800 bg-white/95 p-3 space-y-2 shrink-0 max-h-[32%] overflow-y-auto lg:absolute lg:inset-y-0 lg:left-0 lg:w-72 lg:max-h-full">
-                  <div className="flex justify-between items-center text-sm text-slate-100">History<button aria-label="Close history" onClick={()=>setHistoryOpen(false)}><X size={18}/></button></div>
-                  <AppShortcuts compact/>
-                  <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-white px-2.5 py-1.5">
-                    <Search className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                <div className="z-10 rounded-2xl border border-neutral-200 bg-white shadow-lg p-3 space-y-2 shrink-0 max-h-[38%] overflow-y-auto lg:absolute lg:inset-y-0 lg:left-0 lg:w-72 lg:max-h-full">
+                  <div className="flex justify-between items-center text-sm font-medium text-[#111]">
+                    <span>History</span>
+                    <button
+                      type="button"
+                      aria-label="Close history"
+                      onClick={() => setHistoryOpen(false)}
+                      className="text-[#636363] hover:text-[#111] p-1"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                  <AppShortcuts compact />
+                  <div className="flex items-center gap-2 rounded-lg border border-neutral-300 bg-[#FAFAFA] px-2.5 py-1.5">
+                    <Search className="h-3.5 w-3.5 text-[#636363] shrink-0" />
                     <label htmlFor="conv-search" className="sr-only">
                       Search conversations
                     </label>
@@ -671,13 +742,13 @@ export function JabzenWorkspace({
                       id="conv-search"
                       value={conversationSearch}
                       onChange={(e) => onSearchConversations(e.target.value)}
-                      placeholder="Search conversations in this workspace..."
-                      className="flex-1 bg-transparent text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none"
+                      placeholder="Search conversations..."
+                      className="flex-1 bg-transparent text-xs text-[#111] placeholder:text-[#636363] focus:outline-none"
                     />
                   </div>
 
                   {conversations.length === 0 ? (
-                    <p className="text-[11px] text-slate-500 py-1">
+                    <p className="text-[11px] text-[#636363] py-1">
                       No saved conversations in this workspace yet.
                     </p>
                   ) : (
@@ -687,8 +758,8 @@ export function JabzenWorkspace({
                           key={conv.id}
                           className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs border ${
                             conv.id === activeConversationId
-                              ? "border-indigo-400/40 bg-indigo-500/15 text-indigo-100"
-                              : "border-slate-800/80 bg-slate-900/40 text-slate-300 hover:border-slate-700"
+                              ? "border-[#111] bg-[#ECECEC] text-[#111] font-medium"
+                              : "border-neutral-200 bg-[#FAFAFA] text-[#404040] hover:border-neutral-300 hover:text-[#111]"
                           }`}
                         >
                           {renamingId === conv.id ? (
@@ -703,19 +774,19 @@ export function JabzenWorkspace({
                               <input
                                 value={renameDraft}
                                 onChange={(e) => setRenameDraft(e.target.value)}
-                                className="flex-1 rounded border border-indigo-400/40 bg-white px-2 py-0.5 text-xs text-slate-100"
+                                className="flex-1 rounded border border-neutral-400 bg-white px-2 py-0.5 text-xs text-[#111]"
                                 autoFocus
                               />
                               <button
                                 type="submit"
-                                className="text-[10px] font-mono text-emerald-300 px-1.5"
+                                className="text-[10px] font-mono text-emerald-700 px-1.5"
                               >
                                 Save
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setRenamingId(null)}
-                                className="text-[10px] font-mono text-slate-400"
+                                className="text-[10px] font-mono text-[#636363]"
                               >
                                 Cancel
                               </button>
@@ -740,7 +811,7 @@ export function JabzenWorkspace({
                                     setRenamingId(conv.id);
                                     setRenameDraft(conv.title || "");
                                   }}
-                                  className="text-slate-500 hover:text-indigo-300 p-0.5"
+                                  className="text-[#636363] hover:text-[#111] p-1"
                                 >
                                   <Pencil className="h-3 w-3" />
                                 </button>
@@ -748,7 +819,7 @@ export function JabzenWorkspace({
                                   type="button"
                                   aria-label={`Delete ${conv.title || "conversation"}`}
                                   onClick={() => void onDeleteConversation(conv.id)}
-                                  className="text-slate-500 hover:text-rose-400 p-0.5"
+                                  className="text-[#636363] hover:text-red-700 p-1"
                                 >
                                   <Trash2 className="h-3 w-3" />
                                 </button>
@@ -762,14 +833,22 @@ export function JabzenWorkspace({
                 </div>
               )}
 
-              <div className="flex-1 space-y-3 overflow-y-auto pr-1 min-h-0">
+              <div
+                ref={chatScrollRef}
+                onScroll={() => {
+                  const el = chatScrollRef.current;
+                  if (!el) return;
+                  isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96;
+                }}
+                className="flex-1 space-y-3 overflow-y-auto pr-1 min-h-0"
+              >
                 {session.supabaseConfigured && !session.authenticated && (
-                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200">
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
                     <span>{linkFailed ? "Sign-in link failed. Request a new link in this browser." : "Sign in to chat and save your history."}</span>
                     <button
                       type="button"
                       onClick={() => setActivePanel("settings")}
-                      className="rounded-lg border border-amber-400/40 px-2.5 py-1 text-[11px] font-mono text-amber-100 hover:bg-amber-500/20"
+                      className="rounded-lg border border-amber-400 bg-white px-2.5 py-1 text-[11px] font-mono text-amber-950 hover:bg-amber-100"
                     >
                       Open Account &amp; Security
                     </button>
@@ -779,9 +858,9 @@ export function JabzenWorkspace({
                 {messages.length === 0 ? (
                   <section className="flex min-h-full flex-col items-center justify-center gap-5 max-[380px]:gap-2 max-[380px]:py-2 rounded-3xl bg-white py-6 text-center">
                     <JabzenLogo size={62} showWordmark={false} />
-                    <h2 className="text-2xl max-[380px]:text-xl sm:text-3xl font-semibold tracking-tight text-slate-100">What’s on your mind?</h2>
-                    <p className="text-xs text-slate-400">Quick links · Open in a new tab</p>
-                    <AppShortcuts/>
+                    <h2 className="text-2xl max-[380px]:text-xl sm:text-3xl font-semibold tracking-tight text-[#111]">What’s on your mind?</h2>
+                    <p className="text-xs text-[#636363]">Quick links · Open in a new tab</p>
+                    <AppShortcuts />
                   </section>
                 ) : (
                   messages.map((turn) => (
@@ -789,22 +868,32 @@ export function JabzenWorkspace({
                       key={turn.id}
                       className={`rounded-2xl px-4 py-3 text-sm leading-relaxed w-fit max-w-[94%] sm:max-w-[80%] [overflow-wrap:anywhere] sm:text-base sm:leading-7 ${
                         turn.role === "user"
-                          ? "ml-auto bg-blue-600/20 border border-blue-400/30 text-slate-100"
-                          : "mr-auto bg-slate-900/75 border border-slate-800/90 text-slate-300"
+                          ? "ml-auto bg-[#111] border border-[#111] text-white"
+                          : "mr-auto bg-[#F5F5F5] border border-neutral-200 text-[#111]"
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-4 mb-1.5 font-mono text-[10px] text-slate-400">
+                      <div
+                        className={`flex items-center justify-between gap-4 mb-1.5 font-mono text-[10px] ${
+                          turn.role === "user" ? "text-neutral-300" : "text-[#636363]"
+                        }`}
+                      >
                         <span className="flex items-center gap-2">
-                          <span>{turn.role === "user" ? "You" : "JABZEN"}</span>
+                          <span>{turn.role === "user" ? "You" : "jabzen"}</span>
                           {turn.status === "streaming" && (
-                            <span className="text-sky-300">Streaming...</span>
+                            <span className="inline-flex items-center gap-1 text-[#111] font-medium">
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#111] motion-safe:animate-pulse" />
+                              {turn.content ? "Streaming" : "Thinking"}
+                            </span>
                           )}
                           {turn.status === "interrupted" && (
-                            <span className="text-amber-300">Interrupted</span>
+                            <span className="text-amber-800 font-medium">Interrupted</span>
+                          )}
+                          {turn.status === "error" && (
+                            <span className="text-red-700 font-medium">Error</span>
                           )}
                           {typeof turn.memoriesUsedCount === "number" && turn.memoriesUsedCount > 0 && (
-                            <span className="text-indigo-300">
-                              · {turn.memoriesUsedCount} memory context
+                            <span className="text-[#404040]">
+                              · {turn.memoriesUsedCount} memory
                             </span>
                           )}
                         </span>
@@ -812,13 +901,22 @@ export function JabzenWorkspace({
                       </div>
 
                       {turn.role === "assistant" ? (
-                        <MarkdownMessage content={turn.content} />
+                        turn.status === "streaming" && !turn.content ? (
+                          <div className="flex items-center gap-1.5 py-1 text-xs text-[#636363]" role="status">
+                            <span className="h-1.5 w-1.5 rounded-full bg-neutral-500 motion-safe:animate-bounce" />
+                            <span className="h-1.5 w-1.5 rounded-full bg-neutral-500 motion-safe:animate-bounce [animation-delay:120ms]" />
+                            <span className="h-1.5 w-1.5 rounded-full bg-neutral-500 motion-safe:animate-bounce [animation-delay:240ms]" />
+                            <span className="ml-1 font-mono">Thinking…</span>
+                          </div>
+                        ) : (
+                          <MarkdownMessage content={turn.content} />
+                        )
                       ) : (
                         <p className="whitespace-pre-line">{turn.content}</p>
                       )}
 
                       {turn.role === "assistant" && turn.status !== "streaming" && (
-                        <div className="mt-2 pt-1.5 border-t border-slate-800/60 space-y-1.5 font-mono text-[10px] text-slate-400">
+                        <div className="mt-2 pt-1.5 border-t border-neutral-200 space-y-1.5 font-mono text-[10px] text-[#636363]">
                           <div className="flex flex-wrap items-center gap-3">
                             {turn.content && (
                               <button
@@ -832,10 +930,10 @@ export function JabzenWorkspace({
                                     // Clipboard unavailable
                                   }
                                 }}
-                                className="inline-flex items-center gap-1 hover:text-slate-200 transition-colors"
+                                className="inline-flex items-center gap-1 hover:text-[#111] transition-colors py-0.5"
                               >
                                 {copiedTurnId === turn.id ? (
-                                  <Check className="h-3 w-3 text-emerald-400" />
+                                  <Check className="h-3 w-3 text-emerald-700" />
                                 ) : (
                                   <Copy className="h-3 w-3" />
                                 )}
@@ -848,7 +946,7 @@ export function JabzenWorkspace({
                                   type="button"
                                   disabled={isSending}
                                   onClick={() => void onRetryMessage(turn.id)}
-                                  className="inline-flex items-center gap-1 hover:text-indigo-300 disabled:opacity-40 transition-colors"
+                                  className="inline-flex items-center gap-1 hover:text-[#111] disabled:opacity-40 transition-colors py-0.5"
                                 >
                                   <RotateCcw className="h-3 w-3" />
                                   <span>Retry</span>
@@ -863,7 +961,7 @@ export function JabzenWorkspace({
                                     )
                                   }
                                   aria-label="Mark response helpful"
-                                  className="inline-flex items-center gap-1 hover:text-emerald-300 transition-colors"
+                                  className="inline-flex items-center gap-1 hover:text-emerald-800 transition-colors py-0.5"
                                 >
                                   <ThumbsUp className="h-3 w-3" />
                                   <span>Helpful</span>
@@ -877,7 +975,7 @@ export function JabzenWorkspace({
                                     setCorrectionDraft("");
                                   }}
                                   aria-label="Improve or correct response"
-                                  className="inline-flex items-center gap-1 hover:text-amber-300 transition-colors"
+                                  className="inline-flex items-center gap-1 hover:text-amber-800 transition-colors py-0.5"
                                 >
                                   <ThumbsDown className="h-3 w-3" />
                                   <span>Improve</span>
@@ -901,11 +999,11 @@ export function JabzenWorkspace({
                                 onChange={(e) => setCorrectionDraft(e.target.value)}
                                 placeholder="e.g., Too long, keep concise / use Hinglish..."
                                 aria-label="Improvement feedback"
-                                className="flex-1 rounded border border-slate-700 bg-white px-2 py-1 text-[11px] font-sans text-slate-100"
+                                className="flex-1 rounded border border-neutral-300 bg-white px-2.5 py-1 text-[11px] font-sans text-[#111] placeholder:text-[#636363]"
                               />
                               <button
                                 type="submit"
-                                className="rounded bg-amber-600/30 border border-amber-400/40 px-2 py-1 text-[10px] text-amber-100 hover:bg-amber-600/45"
+                                className="rounded bg-[#111] hover:bg-neutral-800 px-2.5 py-1 text-[10px] text-white"
                               >
                                 Send
                               </button>
@@ -916,19 +1014,29 @@ export function JabzenWorkspace({
                     </div>
                   ))
                 )}
-                {isSending && <div role="status" className="text-xs text-yellow-300">Responding…</div>}
                 <div ref={messagesEndRef} />
               </div>
 
-              <div className="space-y-2 pt-2 border-t border-slate-800/60 shrink-0">
+              <div className="space-y-2 pt-2 border-t border-neutral-200 shrink-0">
                 {memoryNotice && (
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-400/30 bg-indigo-950/30 px-3 py-1.5 text-xs text-indigo-100">
-                    <span role="status" className={/^(Saved |Already remembered|Approved & saved)/.test(memoryNotice) ? "text-emerald-300" : /failed|could not|blocked|unable/i.test(memoryNotice) ? "text-red-300" : "text-yellow-200"}>{memoryNotice}</span>
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-[#FAFAFA] px-3 py-1.5 text-xs text-[#111]">
+                    <span
+                      role="status"
+                      className={
+                        /^(Saved |Already remembered|Approved & saved)/.test(memoryNotice)
+                          ? "text-emerald-800"
+                          : /failed|could not|blocked|unable/i.test(memoryNotice)
+                            ? "text-red-700"
+                            : "text-[#404040]"
+                      }
+                    >
+                      {memoryNotice}
+                    </span>
                     <button
                       type="button"
                       onClick={onDismissMemoryNotice}
                       aria-label="Dismiss memory notice"
-                      className="text-indigo-300 hover:text-slate-50"
+                      className="text-[#636363] hover:text-[#111] p-0.5"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -936,26 +1044,26 @@ export function JabzenWorkspace({
                 )}
 
                 {session.authenticated && memoryProposals.length > 0 && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-400/25 bg-emerald-950/20 px-3 py-2 text-xs text-emerald-100">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-[#111]">
                     <div className="min-w-0 flex-1">
-                      <span className="font-mono text-[10px] uppercase text-emerald-300 mr-2">
+                      <span className="font-mono text-[10px] uppercase text-emerald-800 font-semibold mr-2">
                         Suggested Memory
                       </span>
-                      <span className="font-medium">{memoryProposals[0].title}:</span>{" "}
-                      <span className="text-slate-300">{memoryProposals[0].content}</span>
+                      <span className="font-medium text-[#111]">{memoryProposals[0].title}:</span>{" "}
+                      <span className="text-[#404040]">{memoryProposals[0].content}</span>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => void onResolveProposal(memoryProposals[0].id, "approve")}
-                        className="rounded-lg bg-emerald-600/30 border border-emerald-400/40 px-2.5 py-1 text-[11px] text-emerald-100 hover:bg-emerald-600/45"
+                        className="rounded-lg bg-[#111] hover:bg-neutral-800 px-2.5 py-1 text-[11px] text-white"
                       >
                         Approve
                       </button>
                       <button
                         type="button"
                         onClick={() => void onResolveProposal(memoryProposals[0].id, "reject")}
-                        className="rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] text-slate-300 hover:text-slate-50"
+                        className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1 text-[11px] text-[#404040] hover:text-[#111] hover:bg-[#ECECEC]"
                       >
                         Reject
                       </button>
@@ -967,10 +1075,11 @@ export function JabzenWorkspace({
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (!input.trim() || isSending) return;
+                    isNearBottomRef.current = true;
                     onSendMessage(input);
                     setInput("");
                   }}
-                  className="flex items-center gap-2 rounded-2xl border border-slate-700/80 bg-slate-900 px-4 py-3 focus-within:border-blue-400 transition-colors"
+                  className="flex items-center gap-2 rounded-2xl border border-neutral-300 bg-[#FAFAFA] px-4 py-2.5 focus-within:border-[#111] focus-within:bg-white transition-colors"
                 >
                   <label htmlFor="workspace-chat-input" className="sr-only">
                     Message JABZEN
@@ -980,8 +1089,8 @@ export function JabzenWorkspace({
                     autoFocus
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
-                    placeholder="Message JABZEN..."
-                    className="min-w-0 flex-1 bg-transparent text-base text-slate-100 placeholder:text-slate-400 focus:outline-none"
+                    placeholder="Message jabzen..."
+                    className="min-w-0 flex-1 bg-transparent text-base text-[#111] placeholder:text-[#636363] focus:outline-none"
                   />
                   <button
                     type="button"
@@ -989,8 +1098,8 @@ export function JabzenWorkspace({
                     aria-label={coreState === "listening" ? "Stop voice input" : "Start voice input"}
                     className={`rounded-xl p-2 border transition-colors ${
                       coreState === "listening"
-                        ? "border-sky-400/50 bg-sky-500/20 text-sky-200"
-                        : "border-slate-800 bg-slate-900 text-slate-300 hover:border-indigo-400/40"
+                        ? "border-[#111] bg-[#111] text-white"
+                        : "border-neutral-300 bg-white text-[#404040] hover:text-[#111] hover:bg-[#ECECEC]"
                     }`}
                   >
                     {coreState === "listening" ? (
@@ -1004,15 +1113,16 @@ export function JabzenWorkspace({
                       type="button"
                       onClick={onStopStreaming}
                       aria-label="Stop generation"
-                      className="rounded-xl bg-rose-600/80 hover:bg-rose-500 p-2 text-white transition-colors"
+                      className="rounded-xl bg-red-700 hover:bg-red-800 p-2 text-white transition-colors"
                     >
                       <Square className="h-4 w-4" />
                     </button>
                   ) : (
                     <button
                       type="submit"
+                      disabled={!input.trim()}
                       aria-label="Send message"
-                      className="rounded-xl bg-indigo-600 hover:bg-indigo-500 p-2 text-white transition-colors"
+                      className="rounded-xl bg-[#111] hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed p-2 text-white transition-colors"
                     >
                       <ArrowUp className="h-4 w-4" />
                     </button>
@@ -1020,7 +1130,7 @@ export function JabzenWorkspace({
                 </form>
 
                 {voiceNotice && (
-                  <p role="status" className="font-mono text-[11px] text-amber-300/90">
+                  <p role="status" className="font-mono text-[11px] text-amber-800">
                     {voiceNotice}
                   </p>
                 )}
@@ -1031,11 +1141,11 @@ export function JabzenWorkspace({
           {activePanel === "projects" && (
             <div className="space-y-5">
               <div>
-                <div className="font-mono text-[10px] uppercase tracking-wider text-indigo-300">
+                <div className="font-mono text-[10px] uppercase tracking-wider text-[#636363]">
                   Preserved Portfolio Dataset · portfolio-data.json
                 </div>
-                <h2 className="font-display text-xl font-semibold mt-1">{igpl.title}</h2>
-                <p className="text-xs text-slate-400 mt-1">{igpl.subtitle}</p>
+                <h2 className="font-display text-xl font-semibold mt-1 text-[#111]">{igpl.title}</h2>
+                <p className="text-xs text-[#404040] mt-1">{igpl.subtitle}</p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {igpl.franchiseAccounts.map((f) => (
@@ -1044,7 +1154,7 @@ export function JabzenWorkspace({
                     href={f.instagramUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 flex items-center justify-between gap-2 hover:border-indigo-400/40 transition-colors"
+                    className="rounded-xl border border-neutral-200 bg-[#FAFAFA] p-3 flex items-center justify-between gap-2 hover:border-neutral-400 hover:bg-[#ECECEC] transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
@@ -1054,30 +1164,30 @@ export function JabzenWorkspace({
                         {f.initials}
                       </span>
                       <div className="min-w-0">
-                        <div className="text-xs font-medium text-slate-100 truncate">{f.name}</div>
-                        <div className="font-mono text-[10px] text-slate-400 truncate">{f.handle}</div>
+                        <div className="text-xs font-medium text-[#111] truncate">{f.name}</div>
+                        <div className="font-mono text-[10px] text-[#636363] truncate">{f.handle}</div>
                       </div>
                     </div>
-                    <ExternalLink className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                    <ExternalLink className="h-3.5 w-3.5 text-[#636363] shrink-0" />
                   </a>
                 ))}
               </div>
               <div>
-                <h3 className="font-display text-sm font-semibold mb-2">
+                <h3 className="font-display text-sm font-semibold mb-2 text-[#111]">
                   Preserved Brands ({brands.length})
                 </h3>
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   {brands.map((b) => (
                     <div
                       key={b.name}
-                      className="rounded-xl border border-slate-800 bg-slate-900/50 p-2.5 flex flex-col items-center gap-1.5 text-center"
+                      className="rounded-xl border border-neutral-200 bg-[#FAFAFA] p-2.5 flex flex-col items-center gap-1.5 text-center"
                     >
                       <img
                         src={`/${b.logo}`}
                         alt={b.name}
-                        className="h-9 w-9 object-contain rounded bg-black/50 p-0.5"
+                        className="h-9 w-9 object-contain rounded bg-neutral-900 p-1"
                       />
-                      <span className="text-[11px] text-slate-200">{b.name}</span>
+                      <span className="text-[11px] text-[#111] font-medium">{b.name}</span>
                     </div>
                   ))}
                 </div>
@@ -1089,10 +1199,10 @@ export function JabzenWorkspace({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-display text-lg font-semibold flex items-center gap-2">
-                    <BrainCircuit className="h-4 w-4 text-indigo-300" /> Semantic AI Memory
+                  <h2 className="font-display text-lg font-semibold flex items-center gap-2 text-[#111]">
+                    <BrainCircuit className="h-4 w-4 text-[#111]" /> Semantic AI Memory
                   </h2>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-[#404040]">
                     {session.authenticated
                       ? `PostgreSQL RLS Active · ${activeWorkspace?.name || "Workspace"} · ${
                           embeddingConfig?.configured
@@ -1107,10 +1217,10 @@ export function JabzenWorkspace({
                     <button
                       type="button"
                       onClick={() => void onToggleMemoryConsent(!memoryLearningConsent)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs ${
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${
                         memoryLearningConsent
-                          ? "border-emerald-500/35 bg-emerald-950/25 text-emerald-200"
-                          : "border-slate-700 text-slate-400"
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-900 font-medium"
+                          : "border-neutral-300 bg-white text-[#404040] hover:bg-[#ECECEC]"
                       }`}
                     >
                       <ShieldCheck className="h-3.5 w-3.5" />
@@ -1121,10 +1231,14 @@ export function JabzenWorkspace({
                     <button
                       type="button"
                       aria-pressed={evolutionConsent}
-                      className="text-xs text-slate-300"
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${
+                        evolutionConsent
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-900 font-medium"
+                          : "border-neutral-300 bg-white text-[#404040] hover:bg-[#ECECEC]"
+                      }`}
                       onClick={() => void onToggleMemoryConsent(!evolutionConsent, true)}
                     >
-                      Feedback proposals: {evolutionConsent ? "On" : "Paused"}
+                      <span>Feedback proposals: {evolutionConsent ? "On" : "Paused"}</span>
                     </button>
                   )}
                   {session.authenticated &&
@@ -1134,7 +1248,7 @@ export function JabzenWorkspace({
                       <button
                         type="button"
                         onClick={() => void onReindexMemories()}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-400/35 bg-indigo-950/30 px-2.5 py-1.5 text-xs text-indigo-200 hover:border-indigo-400/60"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-[#111] hover:bg-[#ECECEC] transition-colors"
                       >
                         <RotateCcw className="h-3.5 w-3.5" /> Index Pending
                       </button>
@@ -1142,7 +1256,7 @@ export function JabzenWorkspace({
                   <button
                     type="button"
                     onClick={exportMemories}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-indigo-400/40"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs text-[#111] hover:bg-[#ECECEC] transition-colors"
                   >
                     <Download className="h-3.5 w-3.5" /> Export JSON
                   </button>
@@ -1150,13 +1264,24 @@ export function JabzenWorkspace({
               </div>
 
               {memoryNotice && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-400/30 bg-indigo-950/30 px-3 py-2 text-xs text-indigo-100">
-                  <span role="status" className={/^(Saved |Already remembered|Approved & saved)/.test(memoryNotice) ? "text-emerald-300" : /failed|could not|blocked|unable/i.test(memoryNotice) ? "text-red-300" : "text-yellow-200"}>{memoryNotice}</span>
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-[#FAFAFA] px-3 py-2 text-xs text-[#111]">
+                  <span
+                    role="status"
+                    className={
+                      /^(Saved |Already remembered|Approved & saved)/.test(memoryNotice)
+                        ? "text-emerald-800"
+                        : /failed|could not|blocked|unable/i.test(memoryNotice)
+                          ? "text-red-700"
+                          : "text-[#404040]"
+                    }
+                  >
+                    {memoryNotice}
+                  </span>
                   <button
                     type="button"
                     onClick={onDismissMemoryNotice}
                     aria-label="Dismiss memory notification"
-                    className="text-indigo-300 hover:text-slate-50"
+                    className="text-[#636363] hover:text-[#111] p-0.5"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -1165,23 +1290,23 @@ export function JabzenWorkspace({
 
               {/* Consent-gated Suggested Memories Queue */}
               {session.authenticated && memoryProposals.length > 0 && (
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-3 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-mono uppercase text-emerald-300">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-mono uppercase text-emerald-900 font-semibold">
                     <span>Suggested Memories Awaiting Approval ({memoryProposals.length})</span>
                   </div>
                   <div className="space-y-2">
                     {memoryProposals.map((p) => (
                       <div
                         key={p.id}
-                        className="rounded-lg border border-slate-800 bg-white/80 p-2.5 text-xs space-y-1.5"
+                        className="rounded-lg border border-neutral-200 bg-white p-2.5 text-xs space-y-1.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <span className="font-semibold text-emerald-200">{p.title}</span>
-                            <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[9px] uppercase text-slate-400">
+                            <span className="font-semibold text-[#111]">{p.title}</span>
+                            <span className="rounded bg-[#ECECEC] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#404040]">
                               {p.category}
                             </span>
-                            <span className="font-mono text-[10px] text-slate-500">
+                            <span className="font-mono text-[10px] text-[#636363]">
                               ai_inferred · conf {Number(p.confidence).toFixed(2)}
                             </span>
                           </div>
@@ -1189,21 +1314,21 @@ export function JabzenWorkspace({
                             <button
                               type="button"
                               onClick={() => void onResolveProposal(p.id, "approve")}
-                              className="rounded bg-emerald-600/30 border border-emerald-400/40 px-2 py-0.5 text-[11px] text-emerald-100 hover:bg-emerald-600/45"
+                              className="rounded bg-[#111] hover:bg-neutral-800 px-2.5 py-0.5 text-[11px] text-white"
                             >
                               Approve
                             </button>
                             <button
                               type="button"
                               onClick={() => void onResolveProposal(p.id, "reject")}
-                              className="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:text-slate-50"
+                              className="rounded border border-neutral-300 bg-white px-2.5 py-0.5 text-[11px] text-[#404040] hover:text-[#111] hover:bg-[#ECECEC]"
                             >
                               Reject
                             </button>
                           </div>
                         </div>
-                        <p className="text-slate-300">{p.content}</p>
-                        {p.rationale && <p className="text-[11px] text-slate-500">{p.rationale}</p>}
+                        <p className="text-[#404040]">{p.content}</p>
+                        {p.rationale && <p className="text-[11px] text-[#636363]">{p.rationale}</p>}
                       </div>
                     ))}
                   </div>
@@ -1216,16 +1341,16 @@ export function JabzenWorkspace({
                   e.preventDefault();
                   void onSearchMemories(memSearch, memFilterCat);
                 }}
-                className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/40 p-2.5"
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-[#FAFAFA] p-2.5"
               >
                 <div className="relative flex-1 min-w-[180px]">
-                  <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
+                  <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#636363]" />
                   <input
                     value={memSearch}
                     onChange={(e) => setMemSearch(e.target.value)}
                     placeholder="Semantic or keyword search..."
                     aria-label="Search memories"
-                    className="w-full rounded-lg border border-slate-800 bg-white pl-8 pr-2.5 py-1.5 text-xs text-slate-100"
+                    className="w-full rounded-lg border border-neutral-300 bg-white pl-8 pr-2.5 py-1.5 text-xs text-[#111] placeholder:text-[#636363] focus:border-[#111] focus:outline-none"
                   />
                 </div>
                 <select
@@ -1236,7 +1361,7 @@ export function JabzenWorkspace({
                     void onSearchMemories(memSearch, nextCat);
                   }}
                   aria-label="Filter memories by category"
-                  className="rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-xs text-slate-200"
+                  className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-[#111] focus:border-[#111] focus:outline-none"
                 >
                   <option value="all">All categories</option>
                   {MEMORY_CATEGORIES.map((c) => (
@@ -1247,7 +1372,7 @@ export function JabzenWorkspace({
                 </select>
                 <button
                   type="submit"
-                  className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
+                  className="rounded-lg bg-[#111] hover:bg-neutral-800 px-3 py-1.5 text-xs text-white transition-colors"
                 >
                   Search
                 </button>
@@ -1259,7 +1384,7 @@ export function JabzenWorkspace({
                       setMemFilterCat("all");
                       void onSearchMemories("", "all");
                     }}
-                    className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-400 hover:text-slate-50"
+                    className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-[#404040] hover:text-[#111] hover:bg-[#ECECEC]"
                   >
                     Reset
                   </button>
@@ -1267,7 +1392,7 @@ export function JabzenWorkspace({
               </form>
 
               {memoryRetrievalMode && (
-                <div className="font-mono text-[10px] text-indigo-300">
+                <div className="font-mono text-[10px] text-[#404040]">
                   Active search mode: {memoryRetrievalMode}
                 </div>
               )}
@@ -1285,7 +1410,7 @@ export function JabzenWorkspace({
                   setMemTitle("");
                   setMemContent("");
                 }}
-                className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 space-y-2"
+                className="rounded-xl border border-neutral-200 bg-[#FAFAFA] p-3 space-y-2"
               >
                 <div className="flex flex-wrap gap-2">
                   <label htmlFor="mem-title" className="sr-only">Memory title</label>
@@ -1294,14 +1419,14 @@ export function JabzenWorkspace({
                     value={memTitle}
                     onChange={(e) => setMemTitle(e.target.value)}
                     placeholder="Memory title..."
-                    className="flex-1 min-w-[160px] rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-xs text-slate-100"
+                    className="flex-1 min-w-[160px] rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-[#111] placeholder:text-[#636363] focus:border-[#111] focus:outline-none"
                   />
                   <label htmlFor="mem-cat" className="sr-only">Memory category</label>
                   <select
                     id="mem-cat"
                     value={memCat}
                     onChange={(e) => setMemCat(e.target.value as MemoryRecord["category"])}
-                    className="rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-xs text-slate-200"
+                    className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-[#111] focus:border-[#111] focus:outline-none"
                   >
                     {MEMORY_CATEGORIES.map((c) => (
                       <option key={c.value} value={c.value}>
@@ -1313,7 +1438,7 @@ export function JabzenWorkspace({
                     value={memImportance}
                     onChange={(e) => setMemImportance(Number(e.target.value))}
                     aria-label="Importance priority"
-                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-xs text-slate-200"
+                    className="rounded-lg border border-neutral-300 bg-white px-2 py-1.5 text-xs text-[#111] focus:border-[#111] focus:outline-none"
                   >
                     <option value={5}>P5 Critical</option>
                     <option value={4}>P4 High</option>
@@ -1325,7 +1450,7 @@ export function JabzenWorkspace({
                     value={memVisibility || "private"}
                     onChange={(e) => setMemVisibility(e.target.value as MemoryRecord["visibility"])}
                     aria-label="Visibility scope"
-                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-xs text-slate-200"
+                    className="rounded-lg border border-neutral-300 bg-white px-2 py-1.5 text-xs text-[#111] focus:border-[#111] focus:outline-none"
                   >
                     <option value="private">Private</option>
                     <option value="workspace_team">Team Shared</option>
@@ -1334,7 +1459,7 @@ export function JabzenWorkspace({
                     value={memRetention}
                     onChange={(e) => setMemRetention(e.target.value as MemoryRecord["retentionPolicy"])}
                     aria-label="Retention policy"
-                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-xs text-slate-200"
+                    className="rounded-lg border border-neutral-300 bg-white px-2 py-1.5 text-xs text-[#111] focus:border-[#111] focus:outline-none"
                   >
                     <option value="persistent">Persistent</option>
                     <option value="temporary_90d">90 Days</option>
@@ -1349,31 +1474,31 @@ export function JabzenWorkspace({
                     value={memContent}
                     onChange={(e) => setMemContent(e.target.value)}
                     placeholder="Confirmed preference, rule, workflow, decision, or fact..."
-                    className="flex-1 rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-xs text-slate-100"
+                    className="flex-1 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-[#111] placeholder:text-[#636363] focus:border-[#111] focus:outline-none"
                   />
                   <button
                     type="submit"
-                    className="rounded-lg bg-indigo-600/30 border border-indigo-400/30 px-3 py-1.5 text-xs text-indigo-100"
+                    className="rounded-lg bg-[#111] hover:bg-neutral-800 px-3 py-1.5 text-xs text-white transition-colors"
                   >
                     Save
                   </button>
                 </div>
               </form>
 
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-[#636363]">
                 Deleting a memory removes it and its embedding from retrieval, while keeping original conversation messages intact.
               </p>
 
               <div className="space-y-2">
                 {memories.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-3">
+                  <p className="text-xs text-[#636363] py-3">
                     No matching memories in this workspace yet. Add one above or say &quot;Remember that...&quot; in chat.
                   </p>
                 ) : (
                   memories.map((m) => (
                     <div
                       key={m.id}
-                      className="rounded-xl border border-slate-800 bg-slate-900/55 p-3 text-xs space-y-1.5"
+                      className="rounded-xl border border-neutral-200 bg-[#FAFAFA] p-3 text-xs space-y-1.5"
                     >
                       {editingMemoryId === m.id ? (
                         <form
@@ -1394,14 +1519,14 @@ export function JabzenWorkspace({
                             <input
                               value={editMemTitle}
                               onChange={(e) => setEditMemTitle(e.target.value)}
-                              className="flex-1 min-w-[140px] rounded border border-slate-700 bg-white px-2 py-1 text-xs text-slate-100"
+                              className="flex-1 min-w-[140px] rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-[#111]"
                             />
                             <select
                               value={editMemCat}
                               onChange={(e) =>
                                 setEditMemCat(e.target.value as MemoryRecord["category"])
                               }
-                              className="rounded border border-slate-700 bg-white px-2 py-1 text-xs text-slate-200"
+                              className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-[#111]"
                             >
                               {MEMORY_CATEGORIES.map((c) => (
                                 <option key={c.value} value={c.value}>
@@ -1412,7 +1537,7 @@ export function JabzenWorkspace({
                             <select
                               value={editMemImportance}
                               onChange={(e) => setEditMemImportance(Number(e.target.value))}
-                              className="rounded border border-slate-700 bg-white px-2 py-1 text-xs text-slate-200"
+                              className="rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-[#111]"
                             >
                               <option value={5}>P5</option>
                               <option value={4}>P4</option>
@@ -1424,19 +1549,19 @@ export function JabzenWorkspace({
                           <input
                             value={editMemContent}
                             onChange={(e) => setEditMemContent(e.target.value)}
-                            className="w-full rounded border border-slate-700 bg-white px-2 py-1 text-xs text-slate-100"
+                            className="w-full rounded border border-neutral-300 bg-white px-2 py-1 text-xs text-[#111]"
                           />
                           <div className="flex gap-2">
                             <button
                               type="submit"
-                              className="rounded bg-indigo-600 px-2.5 py-1 text-xs text-white"
+                              className="rounded bg-[#111] hover:bg-neutral-800 px-2.5 py-1 text-xs text-white"
                             >
                               Save Changes
                             </button>
                             <button
                               type="button"
                               onClick={() => setEditingMemoryId(null)}
-                              className="rounded border border-slate-700 px-2.5 py-1 text-xs text-slate-300"
+                              className="rounded border border-neutral-300 bg-white px-2.5 py-1 text-xs text-[#404040] hover:text-[#111]"
                             >
                               Cancel
                             </button>
@@ -1446,25 +1571,25 @@ export function JabzenWorkspace({
                         <>
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-semibold text-indigo-200">{m.title}</span>
-                              <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[9px] uppercase text-slate-400">
+                              <span className="font-semibold text-[#111]">{m.title}</span>
+                              <span className="rounded bg-[#ECECEC] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#404040]">
                                 {m.category}
                               </span>
                               {m.embeddingStatus && (
                                 <span
-                                  className={`rounded px-1.5 py-0.5 font-mono text-[9px] uppercase ${
+                                  className={`rounded px-1.5 py-0.5 font-mono text-[9px] uppercase border ${
                                     m.embeddingStatus === "indexed"
-                                      ? "bg-emerald-950/60 text-emerald-300 border border-emerald-500/30"
+                                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                                       : m.embeddingStatus === "failed"
-                                        ? "bg-rose-950/60 text-rose-300 border border-rose-500/30"
-                                        : "bg-slate-800 text-slate-400"
+                                        ? "bg-red-50 text-red-800 border-red-200"
+                                        : "bg-[#ECECEC] text-[#404040] border-neutral-300"
                                   }`}
                                 >
                                   {m.embeddingStatus}
                                 </span>
                               )}
                               {typeof m.semanticSimilarity === "number" && m.semanticSimilarity > 0 && (
-                                <span className="font-mono text-[10px] text-sky-300">
+                                <span className="font-mono text-[10px] text-[#404040]">
                                   {(m.semanticSimilarity * 100).toFixed(0)}% match
                                 </span>
                               )}
@@ -1480,7 +1605,7 @@ export function JabzenWorkspace({
                                   setEditMemImportance(m.importance ?? 3);
                                 }}
                                 aria-label={`Edit ${m.title}`}
-                                className="text-slate-500 hover:text-indigo-300"
+                                className="text-[#636363] hover:text-[#111] p-1"
                               >
                                 <Pencil className="h-3.5 w-3.5" />
                               </button>
@@ -1488,14 +1613,14 @@ export function JabzenWorkspace({
                                 type="button"
                                 onClick={() => onDeleteMemory(m.id)}
                                 aria-label={`Delete ${m.title}`}
-                                className="text-slate-500 hover:text-rose-400"
+                                className="text-[#636363] hover:text-red-700 p-1"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
                             </div>
                           </div>
-                          <p className="text-slate-300">{m.content}</p>
-                          <div className="font-mono text-[10px] text-slate-500">
+                          <p className="text-[#404040]">{m.content}</p>
+                          <div className="font-mono text-[10px] text-[#636363]">
                             {m.ownership} · P{m.importance ?? 3} · Source: {m.source} ·{" "}
                             {m.confirmationStatus} · {m.visibility || "private"} ·{" "}
                             {m.retentionPolicy}
@@ -1515,10 +1640,10 @@ export function JabzenWorkspace({
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-display text-lg font-semibold flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-indigo-300" /> Digital DNA &amp; Constitution
+                  <h2 className="font-display text-lg font-semibold flex items-center gap-2 text-[#111]">
+                    <Sparkles className="h-4 w-4 text-[#111]" /> Digital DNA &amp; Constitution
                   </h2>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-[#404040]">
                     Constitution v{constitutionSummary?.version || "1.0.0"} ·{" "}
                     {constitutionSummary?.valid !== false ? "Integrity Verified" : "Integrity Warning"} ·
                     Core &amp; Safety DNA locked against unapproved runtime modification
@@ -1528,7 +1653,7 @@ export function JabzenWorkspace({
                   <button
                     type="button"
                     onClick={() => void onRunEvaluation()}
-                    className="rounded-lg border border-indigo-400/35 bg-indigo-950/30 px-3 py-1.5 text-xs text-indigo-200 hover:border-indigo-400/60"
+                    className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs text-[#111] hover:bg-[#ECECEC] transition-colors"
                   >
                     Run Baseline vs DNA Eval
                   </button>
@@ -1536,13 +1661,13 @@ export function JabzenWorkspace({
               </div>
 
               {dnaNotice && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-400/30 bg-indigo-950/30 px-3 py-2 text-xs text-indigo-100">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-[#FAFAFA] px-3 py-2 text-xs text-[#111]">
                   <span>{dnaNotice}</span>
                   <button
                     type="button"
                     onClick={onDismissDnaNotice}
                     aria-label="Dismiss intelligence notice"
-                    className="text-indigo-300 hover:text-slate-50"
+                    className="text-[#636363] hover:text-[#111] p-0.5"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -1550,16 +1675,16 @@ export function JabzenWorkspace({
               )}
 
               {/* Personality & Natural Communication Contract */}
-              <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
-                <h3 className="text-sm font-semibold text-slate-100">
+              <section className="rounded-2xl border border-neutral-200 bg-[#FAFAFA] p-4 space-y-3">
+                <h3 className="text-sm font-semibold text-[#111]">
                   Personal Behavioural Preferences
                 </h3>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-[#404040]">
                   Personal preferences adapt JABZEN&apos;s tone without ever overriding Constitution, Safety DNA, or Workspace Isolation.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                   <label className="space-y-1">
-                    <span className="text-slate-400">Formality</span>
+                    <span className="text-[#404040] font-medium">Formality</span>
                     <select
                       value={personality.communication_formality}
                       onChange={(e) =>
@@ -1567,7 +1692,7 @@ export function JabzenWorkspace({
                           communication_formality: e.target.value as PersonalityConfig["communication_formality"],
                         })
                       }
-                      className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-slate-100"
+                      className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-[#111] focus:border-[#111] focus:outline-none"
                     >
                       <option value="casual">Casual</option>
                       <option value="balanced">Balanced</option>
@@ -1575,7 +1700,7 @@ export function JabzenWorkspace({
                     </select>
                   </label>
                   <label className="space-y-1">
-                    <span className="text-slate-400">Response Length</span>
+                    <span className="text-[#404040] font-medium">Response Length</span>
                     <select
                       value={personality.response_length}
                       onChange={(e) =>
@@ -1583,7 +1708,7 @@ export function JabzenWorkspace({
                           response_length: e.target.value as PersonalityConfig["response_length"],
                         })
                       }
-                      className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-slate-100"
+                      className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-[#111] focus:border-[#111] focus:outline-none"
                     >
                       <option value="concise">Concise</option>
                       <option value="balanced">Balanced</option>
@@ -1591,7 +1716,7 @@ export function JabzenWorkspace({
                     </select>
                   </label>
                   <label className="space-y-1">
-                    <span className="text-slate-400">Humour</span>
+                    <span className="text-[#404040] font-medium">Humour</span>
                     <select
                       value={personality.humor_level}
                       onChange={(e) =>
@@ -1599,7 +1724,7 @@ export function JabzenWorkspace({
                           humor_level: e.target.value as PersonalityConfig["humor_level"],
                         })
                       }
-                      className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-slate-100"
+                      className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-[#111] focus:border-[#111] focus:outline-none"
                     >
                       <option value="off">Off</option>
                       <option value="subtle">Subtle</option>
@@ -1607,7 +1732,7 @@ export function JabzenWorkspace({
                     </select>
                   </label>
                   <label className="space-y-1">
-                    <span className="text-slate-400">Friendliness</span>
+                    <span className="text-[#404040] font-medium">Friendliness</span>
                     <select
                       value={personality.friendliness}
                       onChange={(e) =>
@@ -1615,7 +1740,7 @@ export function JabzenWorkspace({
                           friendliness: e.target.value as PersonalityConfig["friendliness"],
                         })
                       }
-                      className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-slate-100"
+                      className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-[#111] focus:border-[#111] focus:outline-none"
                     >
                       <option value="direct">Direct</option>
                       <option value="warm">Warm</option>
@@ -1623,7 +1748,7 @@ export function JabzenWorkspace({
                     </select>
                   </label>
                   <label className="space-y-1">
-                    <span className="text-slate-400">Voice Persona Contract</span>
+                    <span className="text-[#404040] font-medium">Voice Persona Contract</span>
                     <select
                       value={personality.voice_persona}
                       onChange={(e) =>
@@ -1631,7 +1756,7 @@ export function JabzenWorkspace({
                           voice_persona: e.target.value as PersonalityConfig["voice_persona"],
                         })
                       }
-                      className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-slate-100"
+                      className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-[#111] focus:border-[#111] focus:outline-none"
                     >
                       <option value="neutral">Neutral</option>
                       <option value="female_warm">Female Warm (Contract)</option>
@@ -1639,7 +1764,7 @@ export function JabzenWorkspace({
                     </select>
                   </label>
                   <label className="space-y-1">
-                    <span className="text-slate-400">Evolution Autonomy (0-2)</span>
+                    <span className="text-[#404040] font-medium">Evolution Autonomy (0-2)</span>
                     <select
                       value={personality.evolution_autonomy_level}
                       onChange={(e) =>
@@ -1647,7 +1772,7 @@ export function JabzenWorkspace({
                           evolution_autonomy_level: Number(e.target.value) as 0 | 1 | 2,
                         })
                       }
-                      className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-slate-100"
+                      className="w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-[#111] focus:border-[#111] focus:outline-none"
                     >
                       <option value={0}>Level 0 · Observe &amp; Respond</option>
                       <option value={1}>Level 1 · Approved Preferences</option>
@@ -1659,29 +1784,29 @@ export function JabzenWorkspace({
 
               {/* Evaluation Comparison Snapshot */}
               {evalReport && (
-                <section className="rounded-2xl border border-slate-800 bg-slate-900/45 p-4 text-xs space-y-1.5">
+                <section className="rounded-2xl border border-neutral-200 bg-[#FAFAFA] p-4 text-xs space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-indigo-200">
+                    <span className="font-semibold text-[#111]">
                       Reproducible Evaluation ({evalReport.suiteName})
                     </span>
-                    <span className="font-mono text-[11px] text-emerald-300">
+                    <span className="font-mono text-[11px] text-emerald-800 font-semibold">
                       Baseline {(evalReport.baselineScore * 100).toFixed(0)}% → DNA{" "}
                       {(evalReport.postChangeScore * 100).toFixed(0)}%
                     </span>
                   </div>
-                  <p className="text-slate-400">
+                  <p className="text-[#404040]">
                     {evalReport.metrics.postChangePassed}/{evalReport.totalCases} synthetic checks passed (Hindi/English/Hinglish honesty, prompt-injection containment, and preference adherence).
                   </p>
                 </section>
               )}
 
               {/* Controlled Evolution Proposals & Rollback History */}
-              <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 space-y-2.5">
-                <h3 className="text-sm font-semibold text-slate-100">
+              <section className="rounded-2xl border border-neutral-200 bg-[#FAFAFA] p-4 space-y-2.5">
+                <h3 className="text-sm font-semibold text-[#111]">
                   Evolution Registry &amp; Version History
                 </h3>
                 {evolutionProposals.length === 0 ? (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[#636363]">
                     No evolution proposals yet. Use &quot;Improve&quot; feedback on a response (e.g. ask for concise replies) to generate a reviewable improvement proposal.
                   </p>
                 ) : (
@@ -1689,21 +1814,21 @@ export function JabzenWorkspace({
                     {evolutionProposals.map((p) => (
                       <div
                         key={p.id}
-                        className="rounded-xl border border-slate-800 bg-white/80 p-3 text-xs space-y-1.5"
+                        className="rounded-xl border border-neutral-200 bg-white p-3 text-xs space-y-1.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-indigo-200">{p.title}</span>
-                            <span className="font-mono text-[10px] text-slate-400">
+                            <span className="font-semibold text-[#111]">{p.title}</span>
+                            <span className="font-mono text-[10px] text-[#636363]">
                               {p.version_tag}
                             </span>
                             <span
-                              className={`rounded px-1.5 py-0.5 font-mono text-[9px] uppercase ${
+                              className={`rounded px-1.5 py-0.5 font-mono text-[9px] uppercase border ${
                                 p.status === "active"
-                                  ? "bg-emerald-950/60 text-emerald-300 border border-emerald-500/30"
+                                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                                   : p.status === "rolled_back"
-                                    ? "bg-amber-950/60 text-amber-300 border border-amber-500/30"
-                                    : "bg-slate-800 text-slate-300"
+                                    ? "bg-amber-50 text-amber-900 border-amber-200"
+                                    : "bg-[#ECECEC] text-[#404040] border-neutral-300"
                               }`}
                             >
                               {p.status}
@@ -1715,14 +1840,14 @@ export function JabzenWorkspace({
                                 <button
                                   type="button"
                                   onClick={() => void onResolveEvolution(p.id, "approve_apply")}
-                                  className="rounded bg-emerald-600/30 border border-emerald-400/40 px-2 py-0.5 text-[11px] text-emerald-100 hover:bg-emerald-600/45"
+                                  className="rounded bg-[#111] hover:bg-neutral-800 px-2.5 py-0.5 text-[11px] text-white"
                                 >
                                   Approve &amp; Apply
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => void onResolveEvolution(p.id, "reject")}
-                                  className="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300"
+                                  className="rounded border border-neutral-300 bg-white px-2.5 py-0.5 text-[11px] text-[#404040] hover:text-[#111] hover:bg-[#ECECEC]"
                                 >
                                   Reject
                                 </button>
@@ -1734,15 +1859,15 @@ export function JabzenWorkspace({
                                 onClick={() =>
                                   void onResolveEvolution(p.id, "rollback", "User requested rollback")
                                 }
-                                className="rounded border border-amber-400/40 bg-amber-950/30 px-2 py-0.5 text-[11px] text-amber-200 hover:bg-amber-900/40"
+                                className="rounded border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] text-amber-900 hover:bg-amber-100"
                               >
                                 Rollback
                               </button>
                             )}
                           </div>
                         </div>
-                        <p className="text-slate-300">{p.proposed_change}</p>
-                        <div className="font-mono text-[10px] text-slate-500">
+                        <p className="text-[#404040]">{p.proposed_change}</p>
+                        <div className="font-mono text-[10px] text-[#636363]">
                           Observed: {p.problem_observed} · Risks: {p.potential_risks}
                         </div>
                       </div>
@@ -1752,31 +1877,31 @@ export function JabzenWorkspace({
               </section>
 
               {/* Live Capability Registry */}
-              <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 space-y-2.5">
-                <h3 className="text-sm font-semibold text-slate-100">
+              <section className="rounded-2xl border border-neutral-200 bg-[#FAFAFA] p-4 space-y-2.5">
+                <h3 className="text-sm font-semibold text-[#111]">
                   Live Capability Registry (Honest Availability)
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   {capabilities.map((cap) => (
                     <div
                       key={cap.id}
-                      className="rounded-xl border border-slate-800 bg-white/70 p-2.5 space-y-1"
+                      className="rounded-xl border border-neutral-200 bg-white p-2.5 space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-slate-200">{cap.name}</span>
+                        <span className="font-medium text-[#111]">{cap.name}</span>
                         <span
-                          className={`rounded px-1.5 py-0.5 font-mono text-[9px] uppercase ${
+                          className={`rounded px-1.5 py-0.5 font-mono text-[9px] uppercase border ${
                             cap.status === "available" || cap.status === "available_with_auth"
-                              ? "bg-emerald-950/60 text-emerald-300 border border-emerald-500/30"
+                              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                               : cap.status === "degraded" || cap.status === "temporarily_unavailable"
-                                ? "bg-amber-950/60 text-amber-300 border border-amber-500/30"
-                                : "bg-slate-800 text-slate-400"
+                                ? "bg-amber-50 text-amber-900 border-amber-200"
+                                : "bg-[#ECECEC] text-[#404040] border-neutral-300"
                           }`}
                         >
                           {cap.status}
                         </span>
                       </div>
-                      <div className="font-mono text-[10px] text-slate-500">
+                      <div className="font-mono text-[10px] text-[#636363]">
                         Risk: {cap.riskLevel} · {cap.verificationRequirements}
                       </div>
                     </div>
@@ -1789,12 +1914,12 @@ export function JabzenWorkspace({
           {activePanel === "settings" && (
             <div className="space-y-6">
               {/* Supabase Auth & Connection Card */}
-              <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
+              <section className="rounded-2xl border border-neutral-200 bg-[#FAFAFA] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-display text-base font-semibold flex items-center gap-2">
-                    <Lock className="h-4 w-4 text-indigo-300" /> Supabase Auth &amp; Database Status
+                  <h2 className="font-display text-base font-semibold flex items-center gap-2 text-[#111]">
+                    <Lock className="h-4 w-4 text-[#111]" /> Supabase Auth &amp; Database Status
                   </h2>
-                  <span className="font-mono text-[10px] uppercase text-slate-400">
+                  <span className="font-mono text-[10px] uppercase text-[#636363]">
                     Env: {session.supabaseConfigured ? "Configured" : "Pending .env.local"} · Schema:{" "}
                     {databaseSchemaReady === true
                       ? "Ready"
@@ -1805,38 +1930,48 @@ export function JabzenWorkspace({
                 </div>
 
                 {!session.supabaseConfigured ? (
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Add <code className="font-mono text-indigo-300">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-                    <code className="font-mono text-indigo-300">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to{" "}
-                    <code className="font-mono text-indigo-300">.env.local</code> (see{" "}
-                    <code className="font-mono text-indigo-300">docs/PHASE_4_SETUP_GUIDE.md</code>), apply
-                    migrations <code className="font-mono text-indigo-300">0001</code> +{" "}
-                    <code className="font-mono text-indigo-300">0002</code>, and restart the server.
+                  <p className="text-xs text-[#404040] leading-relaxed">
+                    Add <code className="font-mono text-[#111] bg-[#ECECEC] px-1 rounded">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
+                    <code className="font-mono text-[#111] bg-[#ECECEC] px-1 rounded">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to{" "}
+                    <code className="font-mono text-[#111] bg-[#ECECEC] px-1 rounded">.env.local</code> (see{" "}
+                    <code className="font-mono text-[#111] bg-[#ECECEC] px-1 rounded">docs/PHASE_4_SETUP_GUIDE.md</code>), apply
+                    migrations <code className="font-mono text-[#111] bg-[#ECECEC] px-1 rounded">0001</code> +{" "}
+                    <code className="font-mono text-[#111] bg-[#ECECEC] px-1 rounded">0002</code>, and restart the server.
                   </p>
                 ) : session.authenticated ? (
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="text-xs text-slate-300">
-                      Signed in as <span className="font-mono text-indigo-200">{session.email || session.userId}</span>
+                    <div className="text-xs text-[#404040]">
+                      Signed in as <span className="font-mono text-[#111] font-medium">{session.email || session.userId}</span>
                     </div>
                     <button
                       type="button"
                       disabled={authBusy}
                       onClick={handleSignOut}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-rose-400/40"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs text-[#111] hover:border-red-400 hover:text-red-700 transition-colors"
                     >
                       <LogOut className="h-3.5 w-3.5" /> Sign Out
                     </button>
                   </div>
                 ) : (
                   <form onSubmit={handleSignIn} className="space-y-3">
+                    {googleAvailable && (
+                      <button
+                        type="button"
+                        disabled={authBusy}
+                        onClick={handleGoogle}
+                        className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-[#111] hover:bg-[#ECECEC] disabled:opacity-50"
+                      >
+                        Continue with Google
+                      </button>
+                    )}
                     <div className="flex gap-2 text-xs">
                       <button
                         type="button"
                         onClick={() => setAuthMode("magic")}
-                        className={`rounded-lg px-2.5 py-1 border ${
+                        className={`rounded-lg px-2.5 py-1 border transition-colors ${
                           authMode === "magic"
-                            ? "border-indigo-400/40 bg-indigo-500/20 text-indigo-100"
-                            : "border-slate-800 text-slate-400"
+                            ? "border-[#111] bg-[#111] text-white"
+                            : "border-neutral-300 bg-white text-[#404040] hover:text-[#111]"
                         }`}
                       >
                         Magic Link (OTP)
@@ -1844,10 +1979,10 @@ export function JabzenWorkspace({
                       <button
                         type="button"
                         onClick={() => setAuthMode("password")}
-                        className={`rounded-lg px-2.5 py-1 border ${
+                        className={`rounded-lg px-2.5 py-1 border transition-colors ${
                           authMode === "password"
-                            ? "border-indigo-400/40 bg-indigo-500/20 text-indigo-100"
-                            : "border-slate-800 text-slate-400"
+                            ? "border-[#111] bg-[#111] text-white"
+                            : "border-neutral-300 bg-white text-[#404040] hover:text-[#111]"
                         }`}
                       >
                         Email &amp; Password
@@ -1862,7 +1997,7 @@ export function JabzenWorkspace({
                         value={authEmail}
                         onChange={(e) => setAuthEmail(e.target.value)}
                         placeholder="you@domain.com"
-                        className="rounded-lg border border-slate-800 bg-white px-3 py-1.5 text-xs text-slate-100"
+                        className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs text-[#111] placeholder:text-[#636363] focus:border-[#111] focus:outline-none"
                       />
                       {authMode === "password" && (
                         <>
@@ -1875,7 +2010,7 @@ export function JabzenWorkspace({
                             value={authPassword}
                             onChange={(e) => setAuthPassword(e.target.value)}
                             placeholder="Password (8+ chars)"
-                            className="rounded-lg border border-slate-800 bg-white px-3 py-1.5 text-xs text-slate-100"
+                            className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs text-[#111] placeholder:text-[#636363] focus:border-[#111] focus:outline-none"
                           />
                         </>
                       )}
@@ -1884,7 +2019,7 @@ export function JabzenWorkspace({
                       <button
                         type="submit"
                         disabled={authBusy}
-                        className="rounded-lg bg-indigo-600/30 border border-indigo-400/30 px-3 py-1.5 text-xs text-indigo-100"
+                        className="rounded-lg bg-[#111] hover:bg-neutral-800 disabled:opacity-50 px-3 py-1.5 text-xs text-white transition-colors"
                       >
                         {authMode === "magic" ? "Send Magic Link" : "Sign In"}
                       </button>
@@ -1893,7 +2028,7 @@ export function JabzenWorkspace({
                           type="button"
                           disabled={authBusy}
                           onClick={handleSignUp}
-                          className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300"
+                          className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs text-[#404040] hover:text-[#111] hover:bg-[#ECECEC] transition-colors"
                         >
                           Create Account
                         </button>
@@ -1903,7 +2038,7 @@ export function JabzenWorkspace({
                 )}
 
                 {authNotice && (
-                  <p role="status" className="text-xs text-indigo-200 font-mono">
+                  <p role="status" className="text-xs text-[#111] font-mono">
                     {authNotice}
                   </p>
                 )}
@@ -1911,9 +2046,9 @@ export function JabzenWorkspace({
 
               {/* Multi-Tenant Workspaces (Authenticated) */}
               {session.authenticated && (
-                <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
-                  <h3 className="font-display text-sm font-semibold flex items-center gap-2">
-                    <Building2 className="h-4 w-4 text-indigo-300" /> Isolated Tenant Workspaces
+                <section className="rounded-2xl border border-neutral-200 bg-[#FAFAFA] p-4 space-y-3">
+                  <h3 className="font-display text-sm font-semibold flex items-center gap-2 text-[#111]">
+                    <Building2 className="h-4 w-4 text-[#111]" /> Isolated Tenant Workspaces
                   </h3>
                   <div className="flex flex-wrap gap-2">
                     {session.workspaces.map((ws) => (
@@ -1924,14 +2059,18 @@ export function JabzenWorkspace({
                           onSelectWorkspace(ws.id);
                           setScope(ws.type);
                         }}
-                        className={`rounded-lg border px-3 py-1.5 text-xs text-left ${
+                        className={`rounded-lg border px-3 py-1.5 text-xs text-left transition-colors ${
                           ws.id === activeWorkspaceId
-                            ? "border-indigo-400/50 bg-indigo-500/20 text-indigo-100"
-                            : "border-slate-800 bg-slate-900 text-slate-300"
+                            ? "border-[#111] bg-[#111] text-white"
+                            : "border-neutral-300 bg-white text-[#111] hover:bg-[#ECECEC]"
                         }`}
                       >
                         <div className="font-medium">{ws.name}</div>
-                        <div className="font-mono text-[10px] text-slate-400">
+                        <div
+                          className={`font-mono text-[10px] ${
+                            ws.id === activeWorkspaceId ? "text-neutral-300" : "text-[#636363]"
+                          }`}
+                        >
                           {ws.type} · {ws.role}
                         </div>
                       </button>
@@ -1957,46 +2096,46 @@ export function JabzenWorkspace({
                       value={newWsName}
                       onChange={(e) => setNewWsName(e.target.value)}
                       placeholder="New workspace (e.g. IGPL Operations)"
-                      className="flex-1 min-w-[180px] rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-xs text-slate-100"
+                      className="flex-1 min-w-[180px] rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-[#111] placeholder:text-[#636363] focus:border-[#111] focus:outline-none"
                     />
                     <label htmlFor="new-ws-type" className="sr-only">Workspace type</label>
                     <select
                       id="new-ws-type"
                       value={newWsType}
                       onChange={(e) => setNewWsType(e.target.value as "personal" | "professional")}
-                      className="rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-xs text-slate-200"
+                      className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-[#111] focus:border-[#111] focus:outline-none"
                     >
                       <option value="professional">professional</option>
                       <option value="personal">personal</option>
                     </select>
                     <button
                       type="submit"
-                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-indigo-400/40"
+                      className="rounded-lg bg-[#111] hover:bg-neutral-800 px-3 py-1.5 text-xs text-white transition-colors"
                     >
                       Create Workspace
                     </button>
                   </form>
-                  {wsNotice && <p className="text-xs text-slate-300 font-mono">{wsNotice}</p>}
+                  {wsNotice && <p className="text-xs text-[#404040] font-mono">{wsNotice}</p>}
                 </section>
               )}
 
               {/* Language & Autonomy Preferences */}
               <section className="space-y-4">
-                <h2 className="font-display text-base font-semibold flex items-center gap-2">
-                  <SlidersHorizontal className="h-4 w-4 text-indigo-300" /> Language &amp; Autonomy Preferences
+                <h2 className="font-display text-base font-semibold flex items-center gap-2 text-[#111]">
+                  <SlidersHorizontal className="h-4 w-4 text-[#111]" /> Language &amp; Autonomy Preferences
                 </h2>
                 <div className="space-y-2">
-                  <div className="text-xs text-slate-400">Preferred Language</div>
+                  <div className="text-xs text-[#404040]">Preferred Language</div>
                   <div className="flex flex-wrap gap-2">
                     {(["auto", "en", "hi", "hinglish"] as LanguageMode[]).map((lang) => (
                       <button
                         key={lang}
                         type="button"
                         onClick={() => setLanguage(lang)}
-                        className={`rounded-lg border px-3 py-1.5 text-xs uppercase font-mono ${
+                        className={`rounded-lg border px-3 py-1.5 text-xs uppercase font-mono transition-colors ${
                           language === lang
-                            ? "border-indigo-400/45 bg-indigo-500/20 text-indigo-100"
-                            : "border-slate-800 bg-slate-900 text-slate-400"
+                            ? "border-[#111] bg-[#111] text-white"
+                            : "border-neutral-300 bg-white text-[#404040] hover:text-[#111] hover:bg-[#ECECEC]"
                         }`}
                       >
                         {lang}
@@ -2005,7 +2144,7 @@ export function JabzenWorkspace({
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <div className="text-xs text-slate-400">
+                  <div className="text-xs text-[#404040]">
                     Autonomy Level (1 = Ask Always, 5 = Full Policy Automation)
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -2014,10 +2153,10 @@ export function JabzenWorkspace({
                         key={lvl}
                         type="button"
                         onClick={() => setAutonomyLevel(lvl)}
-                        className={`rounded-lg border px-3 py-1.5 text-xs font-mono ${
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-mono transition-colors ${
                           autonomyLevel === lvl
-                            ? "border-indigo-400/45 bg-indigo-500/20 text-indigo-100"
-                            : "border-slate-800 bg-slate-900 text-slate-400"
+                            ? "border-[#111] bg-[#111] text-white"
+                            : "border-neutral-300 bg-white text-[#404040] hover:text-[#111] hover:bg-[#ECECEC]"
                         }`}
                       >
                         Level {lvl}
@@ -2029,18 +2168,18 @@ export function JabzenWorkspace({
 
               {/* Recent Audit Log Feed (Authenticated) */}
               {session.authenticated && (
-                <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 space-y-2">
-                  <h3 className="font-display text-sm font-semibold">Recent Security Audit Trail</h3>
+                <section className="rounded-2xl border border-neutral-200 bg-[#FAFAFA] p-4 space-y-2">
+                  <h3 className="font-display text-sm font-semibold text-[#111]">Recent Security Audit Trail</h3>
                   {auditLogs.length === 0 ? (
-                    <p className="text-xs text-slate-500">No recorded workspace audit events yet.</p>
+                    <p className="text-xs text-[#636363]">No recorded workspace audit events yet.</p>
                   ) : (
                     <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
                       {auditLogs.slice(0, 10).map((log) => (
                         <div
                           key={log.id}
-                          className="flex items-center justify-between gap-2 text-[11px] font-mono text-slate-400 border-b border-slate-800/60 pb-1"
+                          className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#636363] border-b border-neutral-200 pb-1"
                         >
-                          <span className="text-slate-200">{log.action}</span>
+                          <span className="text-[#111] font-medium">{log.action}</span>
                           <span>
                             {log.resource_type} · {new Date(log.created_at).toLocaleTimeString()}
                           </span>
@@ -2054,12 +2193,12 @@ export function JabzenWorkspace({
           )}
 
           {(activePanel === "tasks" || activePanel === "reports") && (
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-5 space-y-2">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-amber-300">
+            <div className="rounded-2xl border border-neutral-200 bg-[#FAFAFA] p-5 space-y-2">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-amber-800 font-semibold">
                 Scheduled for Phase 8+ · Not Active Yet
               </div>
-              <h2 className="font-display text-lg font-semibold">{currentPanelMeta?.label}</h2>
-              <p className="text-xs text-slate-400 leading-relaxed max-w-xl">
+              <h2 className="font-display text-lg font-semibold text-[#111]">{currentPanelMeta?.label}</h2>
+              <p className="text-xs text-[#404040] leading-relaxed max-w-xl">
                 No fabricated tasks, approvals, or analytics are shown. Database tables (`projects`, `tasks`) and RLS policies are already provisioned for subsequent phases.
               </p>
             </div>

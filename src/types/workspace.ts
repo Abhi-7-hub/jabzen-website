@@ -96,6 +96,7 @@ export interface ApprovalRecord {
 }
 
 export interface ChatTurn {
+  pendingRequest?: { key: string; userTurnId: string; language: LanguageMode };
   id: string;
   role: "user" | "assistant";
   content: string;

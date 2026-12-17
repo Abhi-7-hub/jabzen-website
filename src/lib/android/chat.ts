@@ -1,3 +1,4 @@
+import { visibleTurnStatus } from "@/lib/ai/turn-status";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { POST as streamTurn } from "@/app/api/ai/chat/stream/route";
@@ -84,7 +85,7 @@ export async function chat(
   if (response.status === 409) {
     const { data: messages, error } = await db
       .from("conversation_messages")
-      .select("id,role,status,content,metadata,client_request_id")
+      .select("id,role,status,content,metadata,client_request_id,created_at")
       .match({ conversation_id: id, workspace_id: ws, user_id: user })
       .in("client_request_id", [key, "asst-" + key]);
     if (error) return fail(503);
@@ -98,7 +99,7 @@ export async function chat(
       prompt?.content === b.message &&
       prompt.metadata?.language === b.language &&
       answer &&
-      ["interrupted", "error"].includes(answer.status)
+      ["interrupted", "error"].includes(visibleTurnStatus(answer.status, answer.created_at, answer.metadata))
     ) {
       response = await start(answer.id);
     }

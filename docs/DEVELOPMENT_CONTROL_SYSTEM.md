@@ -4,9 +4,9 @@
 
 ## Phase 7 release hold
 
-See [acceptance and readiness](PHASE7_ACCEPTANCE.md) for the current evidence and approval sequence. The backend branch `codex/phase7-rc` adds Android domain association, stable task and memory paging and DNA conflict checks. Local checks on this backend passed 25 phase tests and 28 corrective tests. The reported frontend and Room v3 handovers still require source verification. Live Gemini verification skipped because the test environment had no key.
+See [acceptance and readiness](PHASE7_ACCEPTANCE.md) for the current evidence and approval sequence. The backend branch `codex/phase7-rc` adds Android domain association, stable task and memory paging and DNA conflict checks. Local checks on this backend passed 25 phase tests and 28 corrective tests. Antigravity frontend commit `2446972` has since been reviewed and merged with `c70dcfd` on `codex/phase7-final`. The combined suite passed 26 phase and 33 corrective checks. Room v3 still requires source verification. Live Gemini verification skipped because the test environment had no key.
 
-## Phase 7 integration checkpoint
+## Earlier Phase 7 integration checkpoint
 
 Codex owns the backend changes on `codex/phase7-integration` based on `0229cfe`. Antigravity owns the frontend. See the [Room v3 handoff](android/ROOM_V3.md). Earlier deployment and pending migration statements are historical.
 
@@ -145,3 +145,23 @@ Outstanding evidence includes actual provider quality, multilingual browser chec
 - Live baseline before deployment: five concurrent homepage/health requests returned 200. Homepage TTFB 1.47–1.93s in that run, 1.43/0.45/0.40s sequentially. The 1.5s goal was not consistently met. Anonymous constitution, memories and conversations requests returned 401. Supabase settings showed public signup enabled. Security advisor flagged leaked password protection. Do not activate paid features.
 - Pending: confirm owner account and rotation of both previously exposed keys, verify owner access before closing public signup. Set the verified UUID server-side only. With a securely configured free-tier Gemini key, run JABZEN_LIVE_GEMINI=1 JABZEN_REVIEW_OUTPUT=1 npm run verify:gemini for six synthetic provider probes. Review naturalness manually. Direct provider timings omit database and HTTP overhead. Repeat signed-in production stream latency, Stop/reload, memory, creator and Safari checks after approved rollout. No production migration is needed for this candidate.
 - Android integration awaits Phase 7 acceptance and the complete contract. Phase 8 remains gated.
+
+---
+
+## 7. Frontend UX Pass & Codex Handover (`dev/frontend-phase7-ux` · 2026-12-17)
+
+Frontend branch `dev/frontend-phase7-ux` (branched from `origin/codex/jabzen-release` `0229cfe`) completes website monochrome contrast fixes, homepage bundle optimization, streaming UX reliability, and headless Chrome verification without altering backend APIs (`/api/*`), SQL migrations, `main`, or Android files.
+
+### Frontend Changes Made
+- **Global & Core (`src/app/layout.tsx`, `src/app/globals.css`, `src/components/cosmos/LivingCore.tsx`):** Replaced lingering dark-theme `text-slate-100` body text on `#ffffff` with `#111`, restored visible differentiation across all 9 `.twin-core` states (`offline`, `executing`, `completed`, `attention`, `error`), light `.glass-surface`, and `#111` focus rings.
+- **Shortcuts, Markdown & Workspace (`AppShortcuts.tsx`, `MarkdownMessage.tsx`, `JabzenWorkspace.tsx`):** Fixed white-on-white quick-link labels, headings/code blocks, and slate/indigo legacy styles across Conversation, History, Portfolio, AI Memory, Intelligence (Digital DNA), Account & Security, and Tasks/Reports tabs; added smart near-bottom streaming auto-scroll, monochrome `Thinking…` status, message `error` state indicator, and disabled empty Send button state.
+- **Lazy Workspace & Race-Condition Fixes (`JabzenUniverse.tsx`):** Dynamically loaded `JabzenWorkspace` (`next/dynamic(..., { ssr: false })`) with idle preload, deferred `@/lib/workspace-data` import until signed-out workspace expansion, fixed non-UUID Retry handling on error/system bubbles, fixed voice-consent modal text contrast, and guarded `loadWorkspaceData` with `hasActiveChatRef` so initial workspace fetches cannot clear an active/streaming conversation started immediately after sign-in.
+- **Regression Coverage (`tests/security-phase7.mjs`):** Added automated assertion verifying light monochrome contrast styles and lazy-loaded workspace architecture.
+
+### Verified Before / After Impact
+- **Homepage `/` Size (`next build`):** `125 kB` -> `36.4 kB` (`-70.9%`), First Load JS `228 kB` -> `139 kB` (`-89 kB` / `-39.0%`), compile `5.0s` -> `2.7s`.
+- **Browser E2E (`127.0.0.1:3012`, Chromium CDP):** Desktop `1366px` monochrome white silent homepage (`visibleText: ""`, `micCalls: 0`, cold initial hit `fcpMs: 616 ms`, `navDomCompleteMs: 617 ms`), zero horizontal overflow at `1366px` and `390px` across all modules, live sign-in, History search, streaming Gemini response, AI Memory (`PostgreSQL RLS Active`), Digital DNA `v1.0.0`, and Return-to-Core verified with `0` console/page errors.
+
+### Codex Coordination Notes (No Backend Edits Performed)
+- Do not modify backend APIs or SQL schemas from `dev/frontend-phase7-ux`; merge clean frontend commits back into `codex/jabzen-release` after Codex review.
+- Keep pre-existing `RELEASE_CANDIDATE.md` release gates intact before production rollout: key rotation & owner verification, remote parity check for migrations `0009`/`0010`, Android integration testing, and live Gemini probe sign-off (`npm run verify:gemini`).

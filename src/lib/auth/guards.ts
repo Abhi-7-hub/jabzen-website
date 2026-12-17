@@ -32,6 +32,14 @@ export async function requireAuthenticatedContext(request?: Request): Promise<Au
       global: { headers: { Authorization: "Bearer " + token } },
     });
     const { data: { user }, error } = await supabase.auth.getUser(token);
+    // A provider outage is not an expired session. Do not start the mobile
+    // refresh loop or discard a valid offline account on transient failures.
+    if (error && (!error.status || error.status === 429 || error.status >= 500)) {
+      return { ok: false, response: NextResponse.json(
+        { code: "auth_unavailable" },
+        { status: error.status === 429 ? 429 : 503, headers: { "Cache-Control": "no-store" } },
+      ) };
+    }
     if (error || !user || user.role !== "authenticated" || user.is_anonymous) return deny();
     return { ok: true, supabase, user };
   }

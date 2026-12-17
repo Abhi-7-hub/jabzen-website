@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
+      "codex/phase7-final": false,
       "codex/phase7-rc": false,
       "codex/phase7-integration": false,
       "codex/phase-7-corrective": false,

@@ -1,6 +1,17 @@
 # Phase 7 acceptance and Phase 8 readiness
 
-**Hold release.** This branch extends backend commit `08fd68d`. Antigravity reported `2446972` on `dev/frontend-phase7-ux` from `0229cfe`. Neither ref resolved in the shared repository. Obtain the branch or patch, verify ancestry and review the actual changes before merging. Retest the authenticated race, stream, retry, scrolling, keyboard and reduced-motion behavior. Compare the built homepage with the reported 36.4 kB route and 139 kB initial load. Record the combined Git SHA.
+**Hold production.** The combined web and API candidate on `codex/phase7-final` joins backend `c70dcfd` and Antigravity frontend `2446972`. Both descend from `0229cfe`. The Studio Room v3 export and physical device evidence are outstanding.
+
+## Combined candidate evidence
+
+- Production build passed. Next.js reports 36.8 kB for the homepage and 140 kB of first-load JavaScript, down from 125 kB and 228 kB.
+
+- 26 phase checks and 33 corrective checks passed with the existing lockfile. Repository lint and TypeScript passed. The database tests used an isolated PGlite database with synthetic users. No production SQL was run.
+- A second user in the same test workspace could not read the first user's private semantic recall results, conversations, DNA or deletion receipts. Retrieval did not advance the memory revision. Task deletion, stale writes, replay and conflicts were exercised.
+- The web and Android API adapters consumed the same simulated saved response, using one request ID and suppressing a repeated device action. The Android client binary was not involved.
+- Chromium and a loopback identity provider exercised Google and email-link S256 flows, callback cookies, the same account and workspace, and public signup when Google is unavailable. Testing included the optional per-flow identifier. Enable NEXT_PUBLIC_JABZEN_PKCE_FLOW_IDS only where the Supabase redirect rules allow the sb_flow_id query. Keep exact callback rules unchanged elsewhere.
+- Browser fixtures exercise workspace entry, delayed history, pre-metadata failure, retry with the original request ID, streamed text, return to core and viewport overflow at widths 320, 390 and 1366. These checks use synthetic sessions.
+- Live Gemini and real provider acceptance remain open. Never copy a production secret into this document, client, logs or chat.
 
 ## Infrastructure
 
@@ -23,4 +34,19 @@ Record the exact APK hash, app version, device and OS, backend SHA and each resu
 
 ## Approval sequence
 
-Obtain clean Room v3 sources and the 36-test report, compare them with the Android contract and rerun Gradle, lint and device checks. Run npm ci, typecheck, phase and corrective tests, production build and isolated integration checks on the combined tree. Resolve credential status and review device evidence. Obtain separate approval for any newly required production migration and explicit deployment approval for the exact final SHA. Confirm authenticated canaries and owner acceptance after release. Keep Phase 8 closed until Phase 7 acceptance is recorded and the owner authorizes the next phase.
+Obtain clean Room v3 sources and the 36-test report, compare them with the Android contract and rerun Gradle, lint and device checks. Repeat the affected checks if the Android handoff changes the combined tree. Resolve credential status and review device evidence. Obtain separate approval for any newly required production migration and explicit deployment approval for the exact final SHA. Confirm authenticated canaries and owner acceptance after release. Keep Phase 8 closed until Phase 7 acceptance is recorded and the owner authorizes the next phase.
+
+## Phase 8 entry record
+
+Status remains blocked. Preserve the approved [Master Vision](JABZEN_MASTER_VISION.md), [constitution](JABZEN_INTELLIGENCE_CONSTITUTION.md), monochrome UI, consent decisions, user-owned data and zero-spend constraint. No Phase 8 implementation, feature flag or database change is included.
+
+| Evidence for owner review | Current status |
+| --- | --- |
+| Web and API baseline | Record the exact tested merge SHA from GitHub |
+| Device baseline | Awaiting Room v3 source revision, signer, APK hash and physical checklist |
+| Model baseline | Awaiting real completion quality and timing across English, Hindi and Hinglish |
+| Security | Awaiting provider-side credential status and verified owner binding |
+| Release | Awaiting verified target, rollback reference, explicit deployment approval and post-release checks |
+| Phase 7 acceptance and Phase 8 start | Separate owner decisions pending |
+
+After acceptance, use the accepted SHA as the baseline for a separate branch. Carry forward the isolation tests and recorded latency and quality measurements. Any regression in identity isolation, consent, memory deletion or queued-write preservation blocks advancement.

@@ -1,3 +1,4 @@
+import { visibleTurnStatus } from "@/lib/ai/turn-status";
 import { NextResponse } from "next/server";
 import {
   recordAuditEvent,
@@ -57,7 +58,8 @@ export async function GET(
     .eq("conversation_id", parsedId.data)
     .eq("workspace_id", parsedWsId.data)
     .eq("user_id", auth.user.id)
-    .order("created_at", { ascending: true })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(200);
 
   if (msgErr) {
@@ -69,22 +71,21 @@ export async function GET(
         .eq("conversation_id", parsedId.data)
         .eq("workspace_id", parsedWsId.data)
         .eq("user_id", auth.user.id)
-        .order("created_at", { ascending: true })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
         .limit(200);
       if (fbErr) {
         return NextResponse.json({ error: "Unable to load conversation messages." }, { status: 500 });
       }
-      return NextResponse.json({ conversation, messages: fallbackMsgs ?? [] });
+      return NextResponse.json({ conversation, messages: (fallbackMsgs ?? []).reverse() });
     }
     return NextResponse.json({ error: "Unable to load conversation messages." }, { status: 500 });
   }
 
   return NextResponse.json({
     conversation,
-    messages: (messages ?? []).map((m) => {
-      const started = Date.parse(m.metadata?.started ?? m.created_at);
-      if (m.status !== "streaming" || Date.now() - started < 90000) return m;
-      return { ...m, status: m.metadata?.prior || "interrupted" };
+    messages: (messages ?? []).reverse().map((m) => {
+      return { ...m, status: visibleTurnStatus(m.status, m.created_at, m.metadata) };
     }),
   });
 }

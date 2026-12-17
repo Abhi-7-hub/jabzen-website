@@ -20,6 +20,7 @@ const methods: Record<string, string[]> = {
   session: ["GET"],
   conversations: ["GET"],
   messages: ["GET"],
+  "auth/google": ["POST"],
   "auth/exchange": ["POST"],
   "auth/login": ["POST"],
   "auth/refresh": ["POST"],
@@ -47,6 +48,22 @@ async function login(body: unknown, path: string) {
   const { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: key } =
     getServerEnv();
   if (!url || !key) return fail(503);
+  if (path === "auth/google") {
+    const { code_challenge } = z.object({
+      code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    }).strict().parse(body);
+    if (Buffer.from(code_challenge, "base64url").toString("base64url") !== code_challenge)
+      return fail(400);
+    const authorize = new URL("/auth/v1/authorize", url);
+    if (authorize.protocol !== "https:" && authorize.hostname !== "127.0.0.1") return fail(503);
+    authorize.search = new URLSearchParams({
+      provider: "google",
+      redirect_to: "https://jabzen.com/android/auth/callback",
+      code_challenge,
+      code_challenge_method: "s256",
+    }).toString();
+    return json({ authorization_url: authorize.href });
+  }
   const db = createClient(url, key, {
     auth: {
       autoRefreshToken: false,
@@ -120,7 +137,7 @@ async function login(body: unknown, path: string) {
     "email" in credentials
       ? await db.auth.signInWithPassword(credentials)
       : await db.auth.refreshSession(credentials);
-  if (error || !data.session || !data.user || data.user.is_anonymous)
+  if (error || !data.session || !data.user || data.user.is_anonymous || data.user.role !== "authenticated")
     return fail(
       error?.status === 429
         ? 429

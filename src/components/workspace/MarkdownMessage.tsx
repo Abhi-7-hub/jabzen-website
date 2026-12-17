@@ -22,7 +22,7 @@ function renderInline(text: string): React.ReactNode[] {
 
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
-        <strong key={idx} className="font-semibold text-slate-100">
+        <strong key={idx} className="font-semibold text-[#111]">
           {part.slice(2, -2)}
         </strong>
       );
@@ -32,7 +32,7 @@ function renderInline(text: string): React.ReactNode[] {
       return (
         <code
           key={idx}
-          className="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono text-[12px] text-indigo-200"
+          className="rounded border border-neutral-200 bg-[#ECECEC] px-1.5 py-0.5 font-mono text-[12px] text-[#111]"
         >
           {part.slice(1, -1)}
         </code>
@@ -41,7 +41,7 @@ function renderInline(text: string): React.ReactNode[] {
 
     if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
       return (
-        <em key={idx} className="italic text-slate-200">
+        <em key={idx} className="italic text-[#111]">
           {part.slice(1, -1)}
         </em>
       );
@@ -57,7 +57,7 @@ function renderInline(text: string): React.ReactNode[] {
             href={href}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-indigo-300 underline decoration-indigo-400/50 hover:text-indigo-200"
+            className="text-[#111] underline decoration-neutral-400 hover:decoration-[#111]"
           >
             {label}
           </a>
@@ -84,19 +84,19 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   };
 
   return (
-    <div className="my-2 rounded-xl border border-slate-800 bg-white overflow-hidden">
-      <div className="flex items-center justify-between px-3 py-1.5 border-b border-slate-800/80 text-[10px] font-mono text-slate-400">
+    <div className="my-2 rounded-xl border border-neutral-200 bg-[#FAFAFA] overflow-hidden">
+      <div className="flex items-center justify-between px-3 py-1.5 border-b border-neutral-200 bg-[#ECECEC] text-[10px] font-mono text-[#404040]">
         <span>{language || "code"}</span>
         <button
           type="button"
           onClick={() => void handleCopy()}
-          className="inline-flex items-center gap-1 hover:text-slate-200 transition-colors"
+          className="inline-flex items-center gap-1 hover:text-[#111] transition-colors"
         >
-          {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+          {copied ? <Check className="h-3 w-3 text-emerald-700" /> : <Copy className="h-3 w-3" />}
           <span>{copied ? "Copied" : "Copy"}</span>
         </button>
       </div>
-      <pre className="p-3 overflow-x-auto text-xs font-mono text-slate-200 leading-relaxed">
+      <pre className="p-3 overflow-x-auto text-xs font-mono text-[#111] leading-relaxed">
         <code>{code}</code>
       </pre>
     </div>
@@ -163,19 +163,19 @@ export function MarkdownMessage({ content }: { content: string }) {
 
         if (trimmed.startsWith("### ")) {
           blocks.push(
-            <h4 key={key} className="text-sm font-semibold text-slate-100 mt-2 mb-1">
+            <h4 key={key} className="text-sm font-semibold text-[#111] mt-2 mb-1">
               {renderInline(trimmed.slice(4))}
             </h4>
           );
         } else if (trimmed.startsWith("## ")) {
           blocks.push(
-            <h3 key={key} className="text-sm font-semibold text-indigo-200 mt-2 mb-1">
+            <h3 key={key} className="text-sm font-semibold text-[#111] mt-2 mb-1">
               {renderInline(trimmed.slice(3))}
             </h3>
           );
         } else if (trimmed.startsWith("# ")) {
           blocks.push(
-            <h2 key={key} className="text-base font-semibold text-slate-100 mt-2 mb-1">
+            <h2 key={key} className="text-base font-semibold text-[#111] mt-2 mb-1">
               {renderInline(trimmed.slice(2))}
             </h2>
           );
@@ -183,7 +183,7 @@ export function MarkdownMessage({ content }: { content: string }) {
           blocks.push(
             <blockquote
               key={key}
-              className="border-l-2 border-indigo-400/50 pl-3 my-1.5 text-slate-300 italic"
+              className="border-l-2 border-neutral-400 pl-3 my-1.5 text-[#404040] italic"
             >
               {renderInline(trimmed.slice(2))}
             </blockquote>
