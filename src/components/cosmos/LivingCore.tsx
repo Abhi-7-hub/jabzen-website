@@ -67,7 +67,7 @@ export function LivingCore({
       onKeyDown={handleKeyDown}
       aria-expanded={expanded}
       aria-label={`JABZEN AI Core (${state}). Activate to talk, or double click or press Shift plus Enter to open workspace.`}
-      className={`group relative flex items-center justify-center rounded-full cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300/70 focus-visible:ring-offset-4 focus-visible:ring-offset-white motion-safe:transition-all duration-300 ${
+      className={`group relative flex items-center justify-center rounded-full cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111] focus-visible:ring-offset-4 focus-visible:ring-offset-white motion-safe:transition-all duration-300 ${
         expanded ? "scale-150 opacity-0 pointer-events-none" : "scale-100 opacity-100"
       }`}
     >

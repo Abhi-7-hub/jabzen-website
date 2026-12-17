@@ -1,9 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { LivingCore } from "@/components/cosmos/LivingCore";
-import { JabzenWorkspace } from "@/components/workspace/JabzenWorkspace";
-import { INITIAL_MEMORIES } from "@/lib/workspace-data";
+
+const JabzenWorkspace = dynamic(
+  () => import("@/components/workspace/JabzenWorkspace").then((mod) => mod.JabzenWorkspace),
+  { ssr: false }
+);
 import type { AiAvailabilityStatus } from "@/lib/ai/types";
 import type { RetrievalMode } from "@/lib/ai/memory-retrieval";
 import type { CapabilityDescriptor } from "@/lib/capabilities/registry";
@@ -147,7 +151,7 @@ export function JabzenUniverse() {
     workspaces: [],
   });
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
-  const [memories, setMemories] = useState<MemoryRecord[]>(INITIAL_MEMORIES);
+  const [memories, setMemories] = useState<MemoryRecord[]>([]);
   const [memoryProposals, setMemoryProposals] = useState<DbMemoryProposal[]>([]);
   const [memoryRetrievalMode, setMemoryRetrievalMode] = useState<RetrievalMode | null>(null);
   const [embeddingConfig, setEmbeddingConfig] = useState<{
@@ -184,8 +188,10 @@ export function JabzenUniverse() {
   const loadedWsRef = useRef<string | null>(null);
   const activeWsIdRef = useRef<string | null>(activeWorkspaceId);
   const scopeRef = useRef<WorkspaceScope>(scope);
+  const hasActiveChatRef = useRef(false);
   activeWsIdRef.current = activeWorkspaceId;
   scopeRef.current = scope;
+  hasActiveChatRef.current = isSending || Boolean(activeConversationId) || messages.length > 0;
 
   // Sync real network offline/online events to core state
   useEffect(() => {
@@ -245,6 +251,23 @@ export function JabzenUniverse() {
     }
   }, []);
 
+  // Preload workspace chunk gently after initial paint so double-click feels instant without blocking '/' FCP
+  useEffect(() => {
+    const win = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const preload = () => {
+      void import("@/components/workspace/JabzenWorkspace");
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      const id = win.requestIdleCallback(preload, { timeout: 1500 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(preload, 900);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   // Check health and auth session when workspace opens
   useEffect(() => {
     if (!workspaceOpen) return;
@@ -259,6 +282,8 @@ export function JabzenUniverse() {
     setActiveConversationId(null);
     setConversations([]);
     setMemoryNotice(null);
+    setDnaNotice(null);
+    setDbErrorNotice(null);
     setMessages([]);
     loadedWsRef.current = null;
   }, [activeWorkspaceId]);
@@ -324,7 +349,9 @@ export function JabzenUniverse() {
   useEffect(() => {
     if (!workspaceOpen || !session.authenticated || !activeWorkspaceId) {
       if (!session.authenticated) {
-        setMemories(INITIAL_MEMORIES);
+        if (workspaceOpen) {
+          void import("@/lib/workspace-data").then((m) => setMemories(m.INITIAL_MEMORIES));
+        }
         setMemoryProposals([]);
         setMemoryRetrievalMode(null);
         setEvolutionProposals([]);
@@ -419,15 +446,18 @@ export function JabzenUniverse() {
           setAuditLogs(auditJson.auditLogs ?? []);
         }
 
-        // Restore most recent persisted conversation once when entering workspace after refresh/login
+        // Restore most recent persisted conversation once when entering workspace after refresh/login,
+        // unless the user already started typing/streaming a conversation while initial sync was in flight.
         if (loadedWsRef.current !== activeWorkspaceId) {
           loadedWsRef.current = activeWorkspaceId;
-          if (convList.length > 0) {
-            await loadConversationMessages(convList[0].id, activeWorkspaceId);
-          } else {
-            setActiveConversationId(null);
-            setMemoryNotice(null);
-            setMessages([]);
+          if (!hasActiveChatRef.current) {
+            if (convList.length > 0) {
+              await loadConversationMessages(convList[0].id, activeWorkspaceId);
+            } else {
+              setActiveConversationId(null);
+              setMemoryNotice(null);
+              setMessages([]);
+            }
           }
         }
       } catch {
@@ -887,6 +917,14 @@ export function JabzenUniverse() {
         }
       }
       if (!userPrompt) return;
+      const isPersistedUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        assistantMsgId
+      );
+      if (!isPersistedUuid) {
+        setMessages((prev) => prev.filter((m) => m.id !== assistantMsgId));
+        await streamPersistentTurn({ promptText: userPrompt });
+        return;
+      }
       await streamPersistentTurn({
         promptText: userPrompt,
         retryAssistantMessageId: assistantMsgId,
@@ -1501,11 +1539,11 @@ export function JabzenUniverse() {
         className="p-4 m-auto max-w-sm w-full"
       >
         {micConsentOpen && (
-          <div className="glass-surface rounded-2xl p-5 space-y-3 text-center">
-            <h1 id="mic-consent-title" className="text-sm font-medium text-slate-100">
+          <div className="glass-surface rounded-2xl p-5 space-y-3 text-center shadow-xl">
+            <h1 id="mic-consent-title" className="text-sm font-semibold text-[#111]">
               Enable Voice Interaction?
             </h1>
-            <p className="text-xs text-slate-400 leading-relaxed">
+            <p className="text-xs text-[#404040] leading-relaxed">
               JABZEN never activates your microphone without explicit permission.
             </p>
             <div className="flex items-center justify-center gap-2 pt-1">
@@ -1513,7 +1551,7 @@ export function JabzenUniverse() {
                 type="button"
                 autoFocus
                 onClick={handleGrantMic}
-                className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-1.5 text-xs font-medium text-white transition-colors"
+                className="rounded-xl bg-[#111] hover:bg-neutral-800 px-4 py-2 text-xs font-medium text-white transition-colors"
               >
                 Allow Voice
               </button>
@@ -1523,7 +1561,7 @@ export function JabzenUniverse() {
                   setMicConsentOpen(false);
                   setWorkspaceOpen(true);
                 }}
-                className="rounded-xl border border-slate-700 px-4 py-1.5 text-xs text-slate-300 hover:border-slate-600 transition-colors"
+                className="rounded-xl border border-neutral-300 bg-white px-4 py-2 text-xs font-medium text-[#111] hover:bg-[#ECECEC] transition-colors"
               >
                 Open Workspace
               </button>
