@@ -178,7 +178,7 @@ try {
   const updated = await call(
     "dna/profile",
     200,
-    { ...dna, warmth: 0.85, updated_at: Date.now() },
+    { ...dna, warmth: 0.85 },
     {},
     "PUT",
   );

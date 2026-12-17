@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GET, POST } from "../src/app/api/v1/[...path]/route.ts";
+import { GET, POST, PUT } from "../src/app/api/v1/[...path]/route.ts";
 import { geminiProvider } from "../src/lib/ai/providers/gemini.ts";
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:54321";
@@ -170,3 +170,110 @@ test("a queued operation cannot change accounts during refresh", async (t) => {
   );
   assert.equal(response.status, 403);
 });
+
+test("web DNA edits reject stale and future device clocks, preserving exact retries", async (t) => {
+  const saved = {
+    proactivity: 0.5,
+    warmth: 0.7,
+    analytical_depth: 0.5,
+    hinglish_blend: 0.5,
+    conciseness: 0.5,
+    persona_archetype: "Executive Co-Pilot",
+    updated_at: 5000,
+  };
+  const writes = [];
+  fixture(t, (url, opt) => {
+    if (opt.method === "PATCH") writes.push(url);
+    return Response.json([
+      {
+        friendliness: "warm",
+        response_length: "balanced",
+        android_dna: saved,
+        updated_at: new Date(5000).toISOString(),
+      },
+    ]);
+  });
+  const put = (delta) =>
+    PUT(
+      new Request("http://localhost/api/v1/dna/profile", {
+        method: "PUT",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ ...saved, ...delta }),
+      }),
+      { params: Promise.resolve({ path: ["dna", "profile"] }) },
+    );
+  for (const updated_at of [1, Date.now()])
+    assert.equal((await put({ updated_at, warmth: 0.4 })).status, 409);
+  assert.equal((await put({ updated_at: 1 })).status, 200);
+  assert.equal(writes.length, 0);
+  assert.equal((await put({ warmth: 0.4 })).status, 200);
+  assert.equal(writes.length, 1);
+  assert.equal(
+    writes[0].searchParams.get("updated_at"),
+    "eq." + new Date(5000).toISOString(),
+  );
+});
+
+for (const [path, table, owner] of [
+  ["workspace/sync", "tasks", "created_by"],
+  ["memory/semantic", "memory_records", "owner_id"],
+]) {
+  test(
+    path +
+      " preserves page boundaries during concurrent deletes and applies tombstones",
+    async (t) => {
+      const ids = Array.from({ length: 201 }, () => crypto.randomUUID()).sort();
+      const rows = ids.map((id) => ({
+        id,
+        sync_revision: 1,
+        sync_fields: {},
+        title: "task",
+        content: "memory",
+        category: "personal",
+        updated_at: new Date().toISOString(),
+      }));
+      const requests = [];
+      fixture(t, (url) => {
+        requests.push(url);
+        if (url.pathname.endsWith("/" + table)) {
+          if (!url.searchParams.has("id"))
+            return Response.json(rows.slice(0, 200));
+          return Response.json(rows.slice(200));
+        }
+        if (url.pathname.endsWith("/sync_tombstones"))
+          return Response.json([
+            {
+              id: ids[0],
+              sync_revision: 2,
+              updated_at: new Date().toISOString(),
+              kind: table === "tasks" ? "TASK" : "MEMORY",
+            },
+          ]);
+        return Response.json([]);
+      });
+      const res = await call(path + "?since=0", undefined, headers);
+      assert.equal(res.status, 200);
+      const output = await res.json();
+      assert.equal(output.length, 201);
+      assert.equal(output.find((x) => x.id === ids[0]).deleted, true);
+      assert.equal(output.find((x) => x.id === ids[200]).revision, 1);
+      assert.equal(requests[1].searchParams.get("id"), "gt." + ids[199]);
+      for (const url of requests) {
+        assert.equal(url.searchParams.get("workspace_id"), "eq." + ws);
+        assert.equal(
+          url.searchParams.get(
+            url.pathname.endsWith("/" + table) ? owner : "owner_id",
+          ),
+          "eq." + uid,
+        );
+        if (url.pathname.endsWith("/memory_records")) {
+          assert.equal(url.searchParams.get("visibility"), "eq.private");
+          assert.equal(
+            url.searchParams.get("confirmation_status"),
+            "eq.confirmed",
+          );
+        }
+      }
+    },
+  );
+}

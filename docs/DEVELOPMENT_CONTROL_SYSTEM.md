@@ -2,6 +2,10 @@
 
 **Last Updated** 2026-12-17
 
+## Phase 7 release hold
+
+See [acceptance and readiness](PHASE7_ACCEPTANCE.md) for the current evidence and approval sequence. The backend branch `codex/phase7-rc` adds Android domain association, stable task and memory paging and DNA conflict checks. Local checks on this backend passed 25 phase tests and 28 corrective tests. The reported frontend and Room v3 handovers still require source verification. Live Gemini verification skipped because the test environment had no key.
+
 ## Phase 7 integration checkpoint
 
 Codex owns the backend changes on `codex/phase7-integration` based on `0229cfe`. Antigravity owns the frontend. See the [Room v3 handoff](android/ROOM_V3.md). Earlier deployment and pending migration statements are historical.

@@ -144,7 +144,7 @@ async function sessionResponse(
     expires_in_seconds: session.expires_in,
     user_id: user.id,
     display_name:
-      typeof user.user_metadata.full_name === "string"
+      typeof user.user_metadata?.full_name === "string"
         ? user.user_metadata.full_name
         : "",
     workspace_id: ws,

@@ -127,7 +127,10 @@ async function pull(scope: Scope, mem: boolean, since: string) {
   const results = new Map<string, ReturnType<typeof dto>>();
   for (const table of [...sources, "sync_tombstones"] as const) {
     const dead = table === "sync_tombstones";
-    for (let offset = 0; ; offset += 200) {
+    // Rows move when other devices edit or delete them. Page on immutable
+    // IDs so removing a row from an earlier page cannot skip the next row.
+    let after: string | undefined;
+    for (;;) {
       let q = db
         .from(table)
         .select(
@@ -144,16 +147,17 @@ async function pull(scope: Scope, mem: boolean, since: string) {
           .eq("confirmation_status", "confirmed")
           .eq("visibility", "private")
           .or("expires_at.is.null,expires_at.gt." + new Date().toISOString());
-      const { data, error } = await q
-        .order("updated_at")
-        .order("id")
-        .range(offset, offset + 199);
+      if (after) q = q.gt("id", after);
+      const { data, error } = await q.order("id").limit(200);
       if (error || !data)
         return fail(503, "Synchronization schema unavailable.");
       for (const r of data as unknown as (Row & { kind: Kind })[]) {
         results.set(r.id, dto(r, dead ? r.kind : kindOf(table, r), dead));
       }
       if (data.length < 200) break;
+      const last = (data[199] as unknown as Row).id;
+      if (!last || (after && last <= after)) return fail(503);
+      after = last;
     }
   }
   return json([...results.values()]);
@@ -209,7 +213,9 @@ async function dna({ db, user }: Scope, body: unknown) {
     )
   )
     return json(current);
-  if (current.updated_at > p.updated_at) return fail(409);
+  // Only a server version can authorize a change. Device clocks may be
+  // ahead of the server. The identical-payload replay above remains safe.
+  if (current.updated_at !== p.updated_at) return fail(409);
   const now = Math.max(Date.now(), current.updated_at + 1);
   const patch = {
     android_dna: { ...p, updated_at: now },
