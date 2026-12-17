@@ -7,11 +7,21 @@ import {
 } from "@/lib/auth/guards";
 import { RecordConsentSchema } from "@/lib/validation/phase4";
 
+function scopeMismatch(request: Request, user: string, workspace?: string | null) {
+  const account = request.headers.get("X-Account-Id");
+  const selected = request.headers.get("X-Workspace-Id");
+  return (account !== null && account !== user) ||
+    (selected !== null && selected !== workspace) ||
+    (account !== null && !workspace);
+}
+
 export async function GET(request: Request) {
   const auth = await requireAuthenticatedContext(request);
   if (!auth.ok) return auth.response;
 
   const workspaceId = new URL(request.url).searchParams.get("workspaceId");
+  if (scopeMismatch(request, auth.user.id, workspaceId))
+    return NextResponse.json({ error: "Scope mismatch." }, { status: 403 });
   if (workspaceId) {
     const membership = await requireWorkspaceMembership(auth.supabase, auth.user.id, workspaceId);
     if (!membership.ok) return membership.response;
@@ -21,7 +31,7 @@ export async function GET(request: Request) {
       resolveLearningConsent(auth.supabase, { ...input, purpose: "evolution_learning" }),
       resolveLearningConsent(auth.supabase, { ...input, purpose: "notification_cloud_sharing" }),
     ]);
-    return NextResponse.json({ memory, evolution, notificationCloudSharing });
+    return NextResponse.json({ memory, evolution, notificationCloudSharing }, { headers: { "Cache-Control": "private, no-store" } });
   }
   const { data, error } = await auth.supabase
     .from("consent_records")
@@ -61,6 +71,8 @@ export async function POST(request: Request) {
   if (parsed.data.consentScope === "notification_cloud_sharing" && !parsed.data.workspaceId)
     return NextResponse.json({ error: "Workspace required." }, { status: 400 });
 
+  if (scopeMismatch(request, auth.user.id, parsed.data.workspaceId))
+    return NextResponse.json({ error: "Scope mismatch." }, { status: 403 });
   if (parsed.data.workspaceId) {
     const membership = await requireWorkspaceMembership(
       auth.supabase,

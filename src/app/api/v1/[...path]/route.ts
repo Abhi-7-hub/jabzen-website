@@ -20,6 +20,7 @@ const methods: Record<string, string[]> = {
   session: ["GET"],
   conversations: ["GET"],
   messages: ["GET"],
+  "auth/config": ["GET"],
   "auth/google": ["POST"],
   "auth/exchange": ["POST"],
   "auth/login": ["POST"],
@@ -48,6 +49,19 @@ async function login(body: unknown, path: string) {
   const { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: key } =
     getServerEnv();
   if (!url || !key) return fail(503);
+  if (path === "auth/config") {
+    // Only public Supabase client credentials may reach the app.
+    const origin = new URL(url);
+    if (origin.protocol !== "https:" || origin.href !== origin.origin + "/")
+      return fail(503);
+    if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) {
+      const parts = key.split(".");
+      if (parts.length !== 3) return fail(503);
+      const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString());
+      if (claims?.role !== "anon") return fail(503);
+    }
+    return json({ origin: origin.origin, publishable_key: key });
+  }
   if (path === "auth/google") {
     const { code_challenge } = z.object({
       code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),

@@ -1,0 +1,769 @@
+diff --git a/app/src/main/java/com/example/jabzen/data/JabzenRepository.kt b/app/src/main/java/com/example/jabzen/data/JabzenRepository.kt
+index b5c01c0..0f8624d 100644
+--- a/app/src/main/java/com/example/jabzen/data/JabzenRepository.kt
++++ b/app/src/main/java/com/example/jabzen/data/JabzenRepository.kt
+@@ -131,6 +131,24 @@ class JabzenRepository(
+         workspaceIdProvider = { latestSettings.workspaceId }
+     )
+ 
++    // Pin queue requests to the scope that owns the records even across 401 retries.
++    private fun scopedClient(scope: CacheScope): JabzenNetworkClient {
++        val base = latestSettings.baseUrl
++        fun token() = latestSettings.let {
++            if (it.cacheScope() == scope && it.baseUrl == base) it.authToken else ""
++        }
++        return JabzenNetworkClient(
++            baseUrlProvider = { base },
++            tokenProvider = { token() },
++            allowLoopbackHttpForTests = allowLoopbackHttpForTests,
++            onUnauthorizedRefresh = { failed ->
++                if (token().isNotBlank() && tryRefreshSession(failed)) token().ifBlank { null } else null
++            },
++            accountIdProvider = { scope.accountKey },
++            workspaceIdProvider = { scope.workspaceKey }
++        )
++    }
++
+     val settingsFlow: Flow<JabzenSessionSettings> = preferences.settingsFlow
+ 
+     private val activeScopeFlow: Flow<CacheScope> = settingsFlow
+@@ -257,21 +275,23 @@ class JabzenRepository(
+             return AuthOutcome(false, "Enter a valid account email address.")
+         }
+         latestSettings = preferences.settingsFlow.first()
+-        val supabaseOrigin = supabaseUrlOverride.trim().ifBlank { latestSettings.supabaseUrl }
+-        val supabaseAnonKey = supabaseAnonKeyOverride.trim().ifBlank { latestSettings.supabaseAnonKey }
+-        if (supabaseOrigin.isBlank() || supabaseAnonKey.isBlank()) {
+-            return AuthOutcome(
+-                false,
+-                "Configure Supabase Project URL & Public Anon Key in System -> PKCE / Magic-Link Config (or tap Google Sign-In once to discover project URL)."
+-            )
+-        }
+-
+         val loginClient = JabzenNetworkClient(
+             baseUrlProvider = { baseUrl },
+             tokenProvider = { "" },
+             allowLoopbackHttpForTests = allowLoopbackHttpForTests
+         )
+         val normalizedBase = loginClient.normalizedBaseUrl()
++        var supabaseOrigin = supabaseUrlOverride.trim().ifBlank { latestSettings.supabaseUrl }
++        var supabaseAnonKey = supabaseAnonKeyOverride.trim().ifBlank { latestSettings.supabaseAnonKey }
++        if (normalizedBase == "https://jabzen.com/") {
++            val config = runCatching { loginClient.api().publicConfig().body() }.getOrNull()
++                ?: return AuthOutcome(false, "Unable to verify the JABZEN sign-in provider.")
++            supabaseOrigin = config["origin"].orEmpty()
++            supabaseAnonKey = config["publishable_key"].orEmpty()
++        }
++        if (supabaseOrigin.isBlank() || supabaseAnonKey.isBlank()) {
++            return AuthOutcome(false, "Sign-in provider configuration unavailable.")
++        }
+         val verifier = PkceHelper.generateCodeVerifier()
+         val challenge = PkceHelper.computeS256Challenge(verifier)
+ 
+@@ -310,13 +330,15 @@ class JabzenRepository(
+         val parsed = PkceHelper.validateCallbackUri(uri, allowLoopbackHttpForTests)
+             ?: return AuthOutcome(false, "Ignored unverified auth callback link.")
+ 
++        if (parsed.code == null && parsed.error.isNullOrBlank())
++            return AuthOutcome(false, "Invalid sign-in callback.")
+         val pending = preferences.consumePendingPkceState()
+             ?: return AuthOutcome(false, "No active sign-in flow on this device; unsolicited callback rejected.")
+ 
+         if (!parsed.error.isNullOrBlank()) {
+             return AuthOutcome(
+                 false,
+-                parsed.errorDescription ?: "Sign-in cancelled or rejected (${parsed.error})."
++                "Sign-in cancelled or rejected."
+             )
+         }
+ 
+@@ -443,11 +465,14 @@ class JabzenRepository(
+         latestSettings = preferences.settingsFlow.first()
+         if (latestSettings.authToken.isBlank()) return false
+ 
++        val verifying = latestSettings.cacheScope()
+         val sessionResp = runCatching { networkClient.api().verifySession() }.getOrNull()
+         if (sessionResp?.isSuccessful != true) {
+-            return sessionResp?.code() != 401 && sessionResp?.code() != 403
++            return false
+         }
+         val sessionBody = sessionResp.body() ?: return false
++        if (activeScope() != verifying) return false
++        if (resolvedWorkspaceUuid()?.let { it != sessionBody.workspaceId } == true) return false
+ 
+         if (latestSettings.userId.isNotBlank() && sessionBody.userId != latestSettings.userId) {
+             // Identity mismatch — refuse to mix cached scopes
+@@ -465,6 +490,7 @@ class JabzenRepository(
+             latestSettings.workspaces
+         }
+ 
++        if (activeScope() != verifying) return false
+         if (latestSettings.userId.isBlank()) {
+             preferences.updateBackendConfig(
+                 baseUrl = latestSettings.baseUrl,
+@@ -486,12 +512,17 @@ class JabzenRepository(
+     suspend fun selectWorkspace(workspaceId: String): AuthOutcome {
+         val cleanId = workspaceId.trim()
+         if (cleanId.isBlank()) return AuthOutcome(false, "Invalid workspace selection.")
++        val previous = preferences.readCurrent()
+         preferences.selectWorkspace(cleanId)
+         latestSettings = preferences.settingsFlow.first()
+ 
+         if (latestSettings.authToken.isNotBlank()) {
+             val verified = verifySessionAndWorkspaces()
+             if (!verified) {
++                if (activeScope().accountKey == previous.cacheScope().accountKey && latestSettings.workspaceId == cleanId) {
++                    preferences.selectWorkspace(previous.workspaceId)
++                    latestSettings = preferences.readCurrent()
++                }
+                 return AuthOutcome(false, "Unable to verify membership for workspace $cleanId.")
+             }
+         }
+@@ -520,10 +551,15 @@ class JabzenRepository(
+         if (refresh.isBlank()) return@withLock false
+ 
+         runCatching {
++            val refreshing = latestSettings.cacheScope()
+             val resp = networkClient.api().refreshToken(AuthRefreshRequestDto(refresh))
++            if (activeScope().accountKey != refreshing.accountKey || latestSettings.refreshToken != refresh)
++                return@runCatching false
+             val body = resp.body()
+             when {
+                 resp.isSuccessful && body?.accessToken != null && body.accessToken.isNotBlank() -> {
++                    if (latestSettings.userId.isNotBlank() && body.userId != null &&
++                        body.userId != latestSettings.userId) return@runCatching false
+                     val expiresAt = body.expiresInSeconds?.takeIf { it > 0L }?.let {
+                         System.currentTimeMillis() + (it * 1_000L)
+                     } ?: 0L
+@@ -534,7 +570,7 @@ class JabzenRepository(
+                         displayName = body.displayName ?: latestSettings.userDisplayName,
+                         refreshToken = body.refreshToken ?: refresh,
+                         userId = body.userId ?: latestSettings.userId,
+-                        workspaceId = body.workspaceId ?: latestSettings.workspaceId,
++                        workspaceId = latestSettings.workspaceId.ifBlank { body.workspaceId.orEmpty() },
+                         tokenExpiresAtMs = expiresAt,
+                         replaceSessionIdentity = false
+                     )
+@@ -622,27 +658,30 @@ class JabzenRepository(
+      */
+     suspend fun updateMemoryConsent(granted: Boolean): ConsentUpdateOutcome {
+         val scope = activeScope()
++        val wsUuid = resolvedWorkspaceUuid()
+         if (!granted) {
+             // Pause sharing/capture locally immediately even if server call fails
+-            preferences.updateMemoryConsent(granted = false, pendingRevokeRetry = false)
++            preferences.updateMemoryConsent(granted = false, pendingRevokeRetry = isAuthenticatedAccount(scope) && wsUuid != null, expectedScope = scope)
+             latestSettings = preferences.settingsFlow.first()
+-            if (!isAuthenticatedAccount(scope)) {
++            if (!isAuthenticatedAccount(scope) || wsUuid == null) {
+                 return ConsentUpdateOutcome(true, false, "Memory capture paused on device.")
+             }
+             ensureFreshTokenIfExpiring()
+             val posted = runCatching {
+-                networkClient.api().recordConsent(
++                scopedClient(scope).api().recordConsent(
+                     ConsentRequestDto(
+-                        workspaceId = resolvedWorkspaceUuid(),
++                        workspaceId = wsUuid,
+                         consentScope = "memory_learning",
+                         granted = false
+                     )
+                 ).isSuccessful
+             }.getOrDefault(false)
+             return if (posted) {
++                preferences.updateMemoryConsent(granted = false, pendingRevokeRetry = false, expectedScope = scope)
++                latestSettings = preferences.settingsFlow.first()
+                 ConsentUpdateOutcome(true, false, "Memory learning revoked on jabzen.com and paused locally.")
+             } else {
+-                preferences.updateMemoryConsent(granted = false, pendingRevokeRetry = true)
++                preferences.updateMemoryConsent(granted = false, pendingRevokeRetry = true, expectedScope = scope)
+                 latestSettings = preferences.settingsFlow.first()
+                 ConsentUpdateOutcome(
+                     success = false,
+@@ -651,23 +690,23 @@ class JabzenRepository(
+                 )
+             }
+         } else {
+-            if (!isAuthenticatedAccount(scope)) {
+-                preferences.updateMemoryConsent(granted = true, pendingRevokeRetry = false)
++            if (!isAuthenticatedAccount(scope) || wsUuid == null) {
++                preferences.updateMemoryConsent(granted = true, pendingRevokeRetry = false, expectedScope = scope)
+                 latestSettings = preferences.settingsFlow.first()
+                 return ConsentUpdateOutcome(true, false, "Memory capture enabled locally (sign in to sync consent).")
+             }
+             ensureFreshTokenIfExpiring()
+             val resp = runCatching {
+-                networkClient.api().recordConsent(
++                scopedClient(scope).api().recordConsent(
+                     ConsentRequestDto(
+-                        workspaceId = resolvedWorkspaceUuid(),
++                        workspaceId = wsUuid,
+                         consentScope = "memory_learning",
+                         granted = true
+                     )
+                 )
+             }.getOrNull()
+             return if (resp?.isSuccessful == true) {
+-                preferences.updateMemoryConsent(granted = true, pendingRevokeRetry = false)
++                preferences.updateMemoryConsent(granted = true, pendingRevokeRetry = false, expectedScope = scope)
+                 latestSettings = preferences.settingsFlow.first()
+                 ConsentUpdateOutcome(true, false, "Consent granted and acknowledged by jabzen.com.")
+             } else {
+@@ -688,14 +727,14 @@ class JabzenRepository(
+         val scope = activeScope()
+         val wsUuid = resolvedWorkspaceUuid()
+         if (!granted) {
+-            preferences.updateNotificationCloudConsent(granted = false, pendingRevokeRetry = false)
++            preferences.updateNotificationCloudConsent(granted = false, pendingRevokeRetry = isAuthenticatedAccount(scope) && wsUuid != null, expectedScope = scope)
+             latestSettings = preferences.settingsFlow.first()
+             if (!isAuthenticatedAccount(scope) || wsUuid == null) {
+                 return ConsentUpdateOutcome(true, false, "Notification summaries kept strictly on-device.")
+             }
+             ensureFreshTokenIfExpiring()
+             val posted = runCatching {
+-                networkClient.api().recordConsent(
++                scopedClient(scope).api().recordConsent(
+                     ConsentRequestDto(
+                         workspaceId = wsUuid,
+                         consentScope = "notification_cloud_sharing",
+@@ -704,9 +743,11 @@ class JabzenRepository(
+                 ).isSuccessful
+             }.getOrDefault(false)
+             return if (posted) {
++                preferences.updateNotificationCloudConsent(granted = false, pendingRevokeRetry = false, expectedScope = scope)
++                latestSettings = preferences.settingsFlow.first()
+                 ConsentUpdateOutcome(true, false, "Notification cloud sharing revoked on jabzen.com.")
+             } else {
+-                preferences.updateNotificationCloudConsent(granted = false, pendingRevokeRetry = true)
++                preferences.updateNotificationCloudConsent(granted = false, pendingRevokeRetry = true, expectedScope = scope)
+                 latestSettings = preferences.settingsFlow.first()
+                 ConsentUpdateOutcome(
+                     success = false,
+@@ -716,7 +757,7 @@ class JabzenRepository(
+             }
+         } else {
+             if (!isAuthenticatedAccount(scope) || wsUuid == null) {
+-                preferences.updateNotificationCloudConsent(granted = false, pendingRevokeRetry = false)
++                preferences.updateNotificationCloudConsent(granted = false, pendingRevokeRetry = false, expectedScope = scope)
+                 return ConsentUpdateOutcome(
+                     false,
+                     false,
+@@ -725,7 +766,7 @@ class JabzenRepository(
+             }
+             ensureFreshTokenIfExpiring()
+             val resp = runCatching {
+-                networkClient.api().recordConsent(
++                scopedClient(scope).api().recordConsent(
+                     ConsentRequestDto(
+                         workspaceId = wsUuid,
+                         consentScope = "notification_cloud_sharing",
+@@ -734,11 +775,11 @@ class JabzenRepository(
+                 )
+             }.getOrNull()
+             return if (resp?.isSuccessful == true) {
+-                preferences.updateNotificationCloudConsent(granted = true, pendingRevokeRetry = false)
++                preferences.updateNotificationCloudConsent(granted = true, pendingRevokeRetry = false, expectedScope = scope)
+                 latestSettings = preferences.settingsFlow.first()
+                 ConsentUpdateOutcome(true, false, "Redacted notification sharing acknowledged by jabzen.com.")
+             } else {
+-                preferences.updateNotificationCloudConsent(granted = false)
++                preferences.updateNotificationCloudConsent(granted = false, expectedScope = scope)
+                 ConsentUpdateOutcome(
+                     false,
+                     false,
+@@ -788,9 +829,10 @@ class JabzenRepository(
+         val scope = activeScope()
+         if (!isAuthenticatedAccount(scope)) return null
+         ensureFreshTokenIfExpiring()
+-        val resp = runCatching { networkClient.api().fetchDigitalDna() }.getOrNull() ?: return null
++        val resp = runCatching { scopedClient(scope).api().fetchDigitalDna() }.getOrNull() ?: return null
+         if (!resp.isSuccessful) return null
+         val remoteDto = resp.body() ?: return null
++        if (activeScope() != scope) return null
+         val local = latestSettings.dnaProfile
+         val serverProfile = SyncReconciler.dtoToDnaProfile(remoteDto, local.learningEventsCount)
+ 
+@@ -799,7 +841,8 @@ class JabzenRepository(
+         ) {
+             return DnaConflictState(localDraft = local, serverProfile = serverProfile)
+         }
+-        preferences.updateDigitalDna(serverProfile, synced = true)
++        if (local.syncStatus == SyncStatus.PENDING_UPLOAD) return null
++        preferences.updateDigitalDna(serverProfile, synced = true, expectedAccount = scope.accountKey)
+         latestSettings = preferences.settingsFlow.first()
+         return null
+     }
+@@ -819,7 +862,7 @@ class JabzenRepository(
+             syncStatus = SyncStatus.PENDING_UPLOAD,
+             serverUpdatedAtMs = authUpdatedAt
+         )
+-        preferences.updateDigitalDna(localDraft, synced = false)
++        preferences.updateDigitalDna(localDraft, synced = false, expectedAccount = scope.accountKey)
+         latestSettings = preferences.settingsFlow.first()
+ 
+         if (!isAuthenticatedAccount(scope)) {
+@@ -832,7 +875,7 @@ class JabzenRepository(
+ 
+         ensureFreshTokenIfExpiring()
+         val resp = runCatching {
+-            networkClient.api().updateDigitalDna(
++            scopedClient(scope).api().updateDigitalDna(
+                 profile = DigitalDnaDto(
+                     proactivity = localDraft.proactivity,
+                     warmth = localDraft.warmth,
+@@ -849,12 +892,12 @@ class JabzenRepository(
+         return when {
+             resp?.isSuccessful == true && resp.body() != null -> {
+                 val saved = SyncReconciler.dtoToDnaProfile(resp.body()!!, localDraft.learningEventsCount)
+-                preferences.updateDigitalDna(saved, synced = true)
++                preferences.updateDigitalDna(saved, synced = true, expectedAccount = scope.accountKey)
+                 latestSettings = preferences.settingsFlow.first()
+                 DnaSaveOutcome(synced = true, profile = saved, message = "Digital DNA synced with jabzen.com.")
+             }
+             resp?.code() == 409 -> {
+-                val pulled = runCatching { networkClient.api().fetchDigitalDna() }.getOrNull()
++                val pulled = runCatching { scopedClient(scope).api().fetchDigitalDna() }.getOrNull()
+                 val serverProfile = pulled?.body()?.let {
+                     SyncReconciler.dtoToDnaProfile(it, localDraft.learningEventsCount)
+                 }
+@@ -1442,6 +1485,7 @@ class JabzenRepository(
+         }
+ 
+         val currentScope = activeScope()
++        val queueClient = scopedClient(currentScope)
+         val expectedUserId = latestSettings.userId
+         val expectedWsUuid = resolvedWorkspaceUuid()
+ 
+@@ -1457,16 +1501,18 @@ class JabzenRepository(
+             val revokeOutcome = retryPendingConsentRevocations()
+             consentRevokePending = revokeOutcome.pendingRevokeRetry
+         }
++        var serverAllowsMemory = false
+         if (expectedWsUuid != null) {
+             runCatching {
+-                val consentResp = networkClient.api().fetchConsents(expectedWsUuid)
++                val consentResp = queueClient.api().fetchConsents(expectedWsUuid)
+                 val body = consentResp.body()
+                 if (consentResp.isSuccessful && body != null) {
++                    serverAllowsMemory = body.memory
+                     if (!body.memory) {
+-                        preferences.updateMemoryConsent(granted = false, pendingRevokeRetry = false)
++                        preferences.updateMemoryConsent(granted = false, pendingRevokeRetry = false, expectedScope = currentScope)
+                     }
+                     if (!body.notificationCloudSharing) {
+-                        preferences.updateNotificationCloudConsent(granted = false, pendingRevokeRetry = false)
++                        preferences.updateNotificationCloudConsent(granted = false, pendingRevokeRetry = false, expectedScope = currentScope)
+                     }
+                     latestSettings = preferences.settingsFlow.first()
+                 }
+@@ -1474,6 +1520,8 @@ class JabzenRepository(
+         }
+ 
+         // 1. Push pending Digital DNA using server's updated_at (never device clock)
++        if (activeScope() != currentScope)
++            return@withLock SyncOutcome(0, 0, countPendingInScope(currentScope), "Workspace changed. Retry sync.", BackendStatus.UNAUTHORIZED)
+         val dna = latestSettings.dnaProfile
+         if (dna.syncStatus == SyncStatus.PENDING_UPLOAD) {
+             val dnaOutcome = updateDigitalDna(dna)
+@@ -1490,9 +1538,15 @@ class JabzenRepository(
+         // 2. Push pending memories & deletion tombstones for active scope only
+         val pendingMemories = database.memoryDao().getPendingMemories(currentScope.accountKey, currentScope.workspaceKey)
+         for (mem in pendingMemories) {
++            if (activeScope() != currentScope) break
++            if (!mem.pendingDelete && (!latestSettings.memoryConsentGranted ||
++                    latestSettings.pendingMemoryConsentRevoke || !serverAllowsMemory)) {
++                failed++
++                continue
++            }
+             val idemKey = if (mem.pendingDelete) "${mem.id}_del_${mem.updatedAt}" else "${mem.id}_${mem.updatedAt}"
+             val resp = runCatching {
+-                networkClient.api().upsertSemanticMemory(
++                queueClient.api().upsertSemanticMemory(
+                     memory = SemanticMemoryDto(
+                         id = mem.id,
+                         category = mem.category,
+@@ -1542,7 +1596,7 @@ class JabzenRepository(
+         for (item in pendingItems) {
+             val idemKey = if (item.pendingDelete) "${item.id}_del_${item.updatedAt}" else "${item.id}_${item.updatedAt}"
+             val resp = runCatching {
+-                networkClient.api().upsertWorkItem(
++                queueClient.api().upsertWorkItem(
+                     item = WorkItemDto(
+                         id = item.id,
+                         type = item.type,
+@@ -1596,7 +1650,7 @@ class JabzenRepository(
+         val pendingLogs = database.executionLedgerDao().getPendingLogs(currentScope.accountKey, currentScope.workspaceKey)
+         for (log in pendingLogs) {
+             val resp = runCatching {
+-                networkClient.api().reportActionVerification(
++                queueClient.api().reportActionVerification(
+                     verification = ActionVerificationDto(
+                         actionId = log.id,
+                         actionType = log.actionType,
+@@ -1624,7 +1678,7 @@ class JabzenRepository(
+         // 5. Push queued offline user chat messages (preserving original conversationId, language, and clientMessageId)
+         val pendingMessages = database.messageDao().getPendingMessages(currentScope.accountKey, currentScope.workspaceKey)
+         for (msg in pendingMessages) {
+-            val chatRes = networkClient.sendChatWithStreaming(
++            val chatRes = queueClient.sendChatWithStreaming(
+                 ChatRequestDto(
+                     message = msg.content,
+                     language = msg.languageCode,
+@@ -1684,7 +1738,7 @@ class JabzenRepository(
+ 
+         // 6. Full pull (?since=0) of semantic memories & tombstones into active scope only
+         runCatching {
+-            val memResp = networkClient.api().fetchSemanticMemories(sinceEpochMs = 0L)
++            val memResp = queueClient.api().fetchSemanticMemories(sinceEpochMs = 0L)
+             if (memResp.isSuccessful) {
+                 pulled += SyncReconciler.reconcilePulledMemories(database, currentScope, memResp.body().orEmpty())
+             } else if (memResp.code() == 401 || memResp.code() == 403) {
+@@ -1694,7 +1748,7 @@ class JabzenRepository(
+ 
+         // 7. Full pull (?since=0) of workspace items & tombstones into active scope only
+         runCatching {
+-            val workResp = networkClient.api().fetchWorkItems(sinceEpochMs = 0L)
++            val workResp = queueClient.api().fetchWorkItems(sinceEpochMs = 0L)
+             if (workResp.isSuccessful) {
+                 pulled += SyncReconciler.reconcilePulledWorkItems(database, currentScope, workResp.body().orEmpty())
+             } else if (workResp.code() == 401 || workResp.code() == 403) {
+@@ -1711,7 +1765,7 @@ class JabzenRepository(
+             var convFailed = false
+ 
+             while (true) {
+-                val convResp = networkClient.api().fetchConversations(convCursor)
++                val convResp = queueClient.api().fetchConversations(convCursor)
+                 if (convResp.code() == 401 || convResp.code() == 403) {
+                     authRejected = true
+                     convFailed = true
+@@ -1747,7 +1801,7 @@ class JabzenRepository(
+                         updatedAt = c.updatedAt
+                     )
+                     val msgOutcome = SyncReconciler.pullConversationMessages(
+-                        api = networkClient.api(),
++                        api = queueClient.api(),
+                         database = database,
+                         scope = currentScope,
+                         expectedUserId = expectedUserId,
+@@ -1762,9 +1816,8 @@ class JabzenRepository(
+         }
+ 
+         // 9. Pull shared Digital DNA profile (account-wide)
+-        if (dnaConflict == null) {
++        if (dnaConflict == null && activeScope() == currentScope) {
+             dnaConflict = fetchDigitalDnaFromServer()
+-            if (dnaConflict == null) pulled++
+         }
+ 
+         if (uploaded > 0 || pulled > 0) {
+diff --git a/app/src/main/java/com/example/jabzen/data/local/SessionPreferences.kt b/app/src/main/java/com/example/jabzen/data/local/SessionPreferences.kt
+index d3810c7..d131043 100644
+--- a/app/src/main/java/com/example/jabzen/data/local/SessionPreferences.kt
++++ b/app/src/main/java/com/example/jabzen/data/local/SessionPreferences.kt
+@@ -65,7 +65,7 @@ data class JabzenSessionSettings(
+     val autoSpeakReplies: Boolean = true,
+     val speechRate: Float = 1.0f,
+     val speechPitch: Float = 1.0f,
+-    val memoryConsentGranted: Boolean = true,
++    val memoryConsentGranted: Boolean = false,
+     val notificationCloudConsent: Boolean = false,
+     val pendingMemoryConsentRevoke: Boolean = false,
+     val pendingNotificationConsentRevoke: Boolean = false,
+@@ -151,22 +151,47 @@ class SessionPreferences(private val context: Context) {
+         )
+     }
+ 
++    private fun consentKey(key: Preferences.Key<Boolean>, scope: CacheScope) =
++        booleanPreferencesKey(key.name + "_" + scopeSyncKey(scope).name)
++
++    // Legacy unscoped flags stay intact for review. Never replay an unknown
++    // owner's revocation against whichever account happens to sign in next.
++    private class DnaKeys(suffix: String) {
++        val DNA_OWNER_ACCOUNT = stringPreferencesKey("dna_owner_account" + suffix)
++        val DNA_PROACTIVITY = floatPreferencesKey("dna_proactivity" + suffix)
++        val DNA_WARMTH = floatPreferencesKey("dna_warmth" + suffix)
++        val DNA_ANALYTICAL = floatPreferencesKey("dna_analytical" + suffix)
++        val DNA_HINGLISH = floatPreferencesKey("dna_hinglish" + suffix)
++        val DNA_CONCISENESS = floatPreferencesKey("dna_conciseness" + suffix)
++        val DNA_ARCHETYPE = stringPreferencesKey("dna_archetype" + suffix)
++        val DNA_LEARNING_COUNT = intPreferencesKey("dna_learning_count" + suffix)
++        val DNA_SYNCED = booleanPreferencesKey("dna_synced" + suffix)
++        val DNA_SERVER_UPDATED_AT = longPreferencesKey("dna_server_updated_at" + suffix)
++    }
++
++    private fun dnaKeys(prefs: Preferences): DnaKeys {
++        val account = scopeFromPrefs(prefs).accountKey
++        return if (prefs[Keys.DNA_OWNER_ACCOUNT] == account) DnaKeys("")
++        else DnaKeys("_" + scopeSyncKey(CacheScope(accountKey = account)).name)
++    }
++
+     val settingsFlow: Flow<JabzenSessionSettings> = context.jabzenDataStore.data.map { prefs ->
+         val activeScope = scopeFromPrefs(prefs)
+-        val dnaOwnerAccount = prefs[Keys.DNA_OWNER_ACCOUNT] ?: ""
++        val dnaKeysForUser = dnaKeys(prefs)
++        val dnaOwnerAccount = prefs[dnaKeysForUser.DNA_OWNER_ACCOUNT] ?: ""
+         val dnaMatchesAccount = dnaOwnerAccount == activeScope.accountKey
+ 
+         val dna = if (dnaMatchesAccount) {
+             DigitalDnaProfile(
+-                proactivity = prefs[Keys.DNA_PROACTIVITY] ?: 0.78f,
+-                warmth = prefs[Keys.DNA_WARMTH] ?: 0.72f,
+-                analyticalDepth = prefs[Keys.DNA_ANALYTICAL] ?: 0.85f,
+-                hinglishBlend = prefs[Keys.DNA_HINGLISH] ?: 0.65f,
+-                conciseness = prefs[Keys.DNA_CONCISENESS] ?: 0.70f,
+-                personaArchetype = prefs[Keys.DNA_ARCHETYPE] ?: "Executive Co-Pilot",
+-                learningEventsCount = prefs[Keys.DNA_LEARNING_COUNT] ?: 0,
+-                syncStatus = if (prefs[Keys.DNA_SYNCED] == true) SyncStatus.SYNCED else SyncStatus.PENDING_UPLOAD,
+-                serverUpdatedAtMs = prefs[Keys.DNA_SERVER_UPDATED_AT] ?: 0L
++                proactivity = prefs[dnaKeysForUser.DNA_PROACTIVITY] ?: 0.78f,
++                warmth = prefs[dnaKeysForUser.DNA_WARMTH] ?: 0.72f,
++                analyticalDepth = prefs[dnaKeysForUser.DNA_ANALYTICAL] ?: 0.85f,
++                hinglishBlend = prefs[dnaKeysForUser.DNA_HINGLISH] ?: 0.65f,
++                conciseness = prefs[dnaKeysForUser.DNA_CONCISENESS] ?: 0.70f,
++                personaArchetype = prefs[dnaKeysForUser.DNA_ARCHETYPE] ?: "Executive Co-Pilot",
++                learningEventsCount = prefs[dnaKeysForUser.DNA_LEARNING_COUNT] ?: 0,
++                syncStatus = if (prefs[dnaKeysForUser.DNA_SYNCED] == true) SyncStatus.SYNCED else SyncStatus.PENDING_UPLOAD,
++                serverUpdatedAtMs = prefs[dnaKeysForUser.DNA_SERVER_UPDATED_AT] ?: 0L
+             )
+         } else {
+             DigitalDnaProfile(syncStatus = SyncStatus.SYNCED)
+@@ -202,10 +227,10 @@ class SessionPreferences(private val context: Context) {
+             autoSpeakReplies = prefs[Keys.AUTO_SPEAK] ?: true,
+             speechRate = prefs[Keys.SPEECH_RATE] ?: 1.0f,
+             speechPitch = prefs[Keys.SPEECH_PITCH] ?: 1.0f,
+-            memoryConsentGranted = prefs[Keys.MEMORY_CONSENT] ?: true,
+-            notificationCloudConsent = prefs[Keys.NOTIFICATION_CLOUD_CONSENT] ?: false,
+-            pendingMemoryConsentRevoke = prefs[Keys.PENDING_MEMORY_REVOKE] ?: false,
+-            pendingNotificationConsentRevoke = prefs[Keys.PENDING_NOTIF_REVOKE] ?: false,
++            memoryConsentGranted = prefs[consentKey(Keys.MEMORY_CONSENT, scopeFromPrefs(prefs))] ?: false,
++            notificationCloudConsent = prefs[consentKey(Keys.NOTIFICATION_CLOUD_CONSENT, scopeFromPrefs(prefs))] ?: false,
++            pendingMemoryConsentRevoke = prefs[consentKey(Keys.PENDING_MEMORY_REVOKE, scopeFromPrefs(prefs))] ?: false,
++            pendingNotificationConsentRevoke = prefs[consentKey(Keys.PENDING_NOTIF_REVOKE, scopeFromPrefs(prefs))] ?: false,
+             batterySaverMode = prefs[Keys.BATTERY_SAVER] ?: false,
+             dnaProfile = dna
+         )
+@@ -409,40 +434,44 @@ class SessionPreferences(private val context: Context) {
+         }
+     }
+ 
+-    suspend fun updateDigitalDna(profile: DigitalDnaProfile, synced: Boolean = false) {
++    suspend fun updateDigitalDna(profile: DigitalDnaProfile, synced: Boolean = false, expectedAccount: String? = null) {
+         context.jabzenDataStore.edit { prefs ->
+             val scope = scopeFromPrefs(prefs)
+-            prefs[Keys.DNA_OWNER_ACCOUNT] = scope.accountKey
+-            prefs[Keys.DNA_PROACTIVITY] = profile.proactivity.coerceIn(0f, 1f)
+-            prefs[Keys.DNA_WARMTH] = profile.warmth.coerceIn(0f, 1f)
+-            prefs[Keys.DNA_ANALYTICAL] = profile.analyticalDepth.coerceIn(0f, 1f)
+-            prefs[Keys.DNA_HINGLISH] = profile.hinglishBlend.coerceIn(0f, 1f)
+-            prefs[Keys.DNA_CONCISENESS] = profile.conciseness.coerceIn(0f, 1f)
+-            prefs[Keys.DNA_ARCHETYPE] = profile.personaArchetype
+-            prefs[Keys.DNA_LEARNING_COUNT] = profile.learningEventsCount
+-            prefs[Keys.DNA_SYNCED] = synced
+-            prefs[Keys.DNA_SERVER_UPDATED_AT] = profile.serverUpdatedAtMs.coerceAtLeast(0L)
++            if (expectedAccount != null && scope.accountKey != expectedAccount) return@edit
++            val dnaKeysForUser = dnaKeys(prefs)
++            prefs[dnaKeysForUser.DNA_OWNER_ACCOUNT] = scope.accountKey
++            prefs[dnaKeysForUser.DNA_PROACTIVITY] = profile.proactivity.coerceIn(0f, 1f)
++            prefs[dnaKeysForUser.DNA_WARMTH] = profile.warmth.coerceIn(0f, 1f)
++            prefs[dnaKeysForUser.DNA_ANALYTICAL] = profile.analyticalDepth.coerceIn(0f, 1f)
++            prefs[dnaKeysForUser.DNA_HINGLISH] = profile.hinglishBlend.coerceIn(0f, 1f)
++            prefs[dnaKeysForUser.DNA_CONCISENESS] = profile.conciseness.coerceIn(0f, 1f)
++            prefs[dnaKeysForUser.DNA_ARCHETYPE] = profile.personaArchetype
++            prefs[dnaKeysForUser.DNA_LEARNING_COUNT] = profile.learningEventsCount
++            prefs[dnaKeysForUser.DNA_SYNCED] = synced
++            prefs[dnaKeysForUser.DNA_SERVER_UPDATED_AT] = profile.serverUpdatedAtMs.coerceAtLeast(0L)
+         }
+     }
+ 
+-    suspend fun updateMemoryConsent(granted: Boolean, pendingRevokeRetry: Boolean? = null) {
++    suspend fun updateMemoryConsent(granted: Boolean, pendingRevokeRetry: Boolean? = null, expectedScope: CacheScope? = null) {
+         context.jabzenDataStore.edit { prefs ->
+-            prefs[Keys.MEMORY_CONSENT] = granted
++            if (expectedScope != null && scopeFromPrefs(prefs) != expectedScope) return@edit
++            prefs[consentKey(Keys.MEMORY_CONSENT, scopeFromPrefs(prefs))] = granted
+             if (pendingRevokeRetry != null) {
+-                prefs[Keys.PENDING_MEMORY_REVOKE] = pendingRevokeRetry
++                prefs[consentKey(Keys.PENDING_MEMORY_REVOKE, scopeFromPrefs(prefs))] = pendingRevokeRetry
+             } else if (granted) {
+-                prefs[Keys.PENDING_MEMORY_REVOKE] = false
++                prefs[consentKey(Keys.PENDING_MEMORY_REVOKE, scopeFromPrefs(prefs))] = false
+             }
+         }
+     }
+ 
+-    suspend fun updateNotificationCloudConsent(granted: Boolean, pendingRevokeRetry: Boolean? = null) {
++    suspend fun updateNotificationCloudConsent(granted: Boolean, pendingRevokeRetry: Boolean? = null, expectedScope: CacheScope? = null) {
+         context.jabzenDataStore.edit { prefs ->
+-            prefs[Keys.NOTIFICATION_CLOUD_CONSENT] = granted
++            if (expectedScope != null && scopeFromPrefs(prefs) != expectedScope) return@edit
++            prefs[consentKey(Keys.NOTIFICATION_CLOUD_CONSENT, scopeFromPrefs(prefs))] = granted
+             if (pendingRevokeRetry != null) {
+-                prefs[Keys.PENDING_NOTIF_REVOKE] = pendingRevokeRetry
++                prefs[consentKey(Keys.PENDING_NOTIF_REVOKE, scopeFromPrefs(prefs))] = pendingRevokeRetry
+             } else if (granted) {
+-                prefs[Keys.PENDING_NOTIF_REVOKE] = false
++                prefs[consentKey(Keys.PENDING_NOTIF_REVOKE, scopeFromPrefs(prefs))] = false
+             }
+         }
+     }
+@@ -456,10 +485,11 @@ class SessionPreferences(private val context: Context) {
+     suspend fun incrementLearningCount() {
+         context.jabzenDataStore.edit { prefs ->
+             val scope = scopeFromPrefs(prefs)
+-            prefs[Keys.DNA_OWNER_ACCOUNT] = scope.accountKey
+-            val current = prefs[Keys.DNA_LEARNING_COUNT] ?: 0
+-            prefs[Keys.DNA_LEARNING_COUNT] = current + 1
+-            prefs[Keys.DNA_SYNCED] = false
++            val dnaKeysForUser = dnaKeys(prefs)
++            prefs[dnaKeysForUser.DNA_OWNER_ACCOUNT] = scope.accountKey
++            val current = prefs[dnaKeysForUser.DNA_LEARNING_COUNT] ?: 0
++            prefs[dnaKeysForUser.DNA_LEARNING_COUNT] = current + 1
++            prefs[dnaKeysForUser.DNA_SYNCED] = false
+         }
+     }
+ 
+diff --git a/app/src/main/java/com/example/jabzen/data/remote/JabzenApiModels.kt b/app/src/main/java/com/example/jabzen/data/remote/JabzenApiModels.kt
+index 116f763..5b10495 100644
+--- a/app/src/main/java/com/example/jabzen/data/remote/JabzenApiModels.kt
++++ b/app/src/main/java/com/example/jabzen/data/remote/JabzenApiModels.kt
+@@ -128,8 +128,8 @@ data class ConsentRequestDto(
+ 
+ @JsonClass(generateAdapter = true)
+ data class ConsentStatusResponseDto(
+-    @Json(name = "memory") val memory: Boolean = true,
+-    @Json(name = "evolution") val evolution: Boolean = true,
++    @Json(name = "memory") val memory: Boolean = false,
++    @Json(name = "evolution") val evolution: Boolean = false,
+     @Json(name = "notificationCloudSharing") val notificationCloudSharing: Boolean = false
+ )
+ 
+diff --git a/app/src/main/java/com/example/jabzen/data/remote/JabzenApiService.kt b/app/src/main/java/com/example/jabzen/data/remote/JabzenApiService.kt
+index 320b13e..66c6ca0 100644
+--- a/app/src/main/java/com/example/jabzen/data/remote/JabzenApiService.kt
++++ b/app/src/main/java/com/example/jabzen/data/remote/JabzenApiService.kt
+@@ -15,6 +15,9 @@ import retrofit2.http.Query
+  */
+ interface JabzenApiService {
+ 
++    @GET("api/v1/auth/config")
++    suspend fun publicConfig(): Response<Map<String, String>>
++
+     @GET("api/v1/health")
+     suspend fun health(): Response<HealthResponseDto>
+ 
+diff --git a/app/src/main/java/com/example/jabzen/data/remote/JabzenNetworkClient.kt b/app/src/main/java/com/example/jabzen/data/remote/JabzenNetworkClient.kt
+index 84c2253..f3fee8f 100644
+--- a/app/src/main/java/com/example/jabzen/data/remote/JabzenNetworkClient.kt
++++ b/app/src/main/java/com/example/jabzen/data/remote/JabzenNetworkClient.kt
+@@ -57,7 +57,8 @@ class JabzenNetworkClient(
+         .build()
+ 
+     private fun isPublicAuthOrHealthRoute(path: String): Boolean {
+-        return path.endsWith("/api/v1/auth/login") ||
++        return path.endsWith("/api/v1/auth/config") ||
++            path.endsWith("/api/v1/auth/login") ||
+             path.endsWith("/api/v1/auth/refresh") ||
+             path.endsWith("/api/v1/auth/google") ||
+             path.endsWith("/api/v1/auth/exchange") ||
+@@ -112,7 +113,7 @@ class JabzenNetworkClient(
+             if (!isPublic && token.isNotEmpty() && req.header("Authorization") == null) {
+                 reqBuilder.header("Authorization", "Bearer $token")
+             }
+-            if (!isPublic && path.startsWith("/api/v1/")) {
++            if (!isPublic && (path.startsWith("/api/v1/") || path == "/api/consents")) {
+                 val accountId = accountIdProvider().trim()
+                 if (accountId.isNotEmpty() &&
+                     accountId != CacheScopeDefaults.LOCAL_GUEST_ACCOUNT &&
+diff --git a/app/src/main/java/com/example/jabzen/security/PkceHelper.kt b/app/src/main/java/com/example/jabzen/security/PkceHelper.kt
+index 1ba29fb..96a15e0 100644
+--- a/app/src/main/java/com/example/jabzen/security/PkceHelper.kt
++++ b/app/src/main/java/com/example/jabzen/security/PkceHelper.kt
+@@ -87,6 +87,11 @@ object PkceHelper {
+             return null
+         }
+ 
++        if (uri.userInfo != null || uri.fragment != null ||
++            (host == "jabzen.com" && uri.port !in listOf(-1, 443)) ||
++            uri.getQueryParameters("code").size > 1 ||
++            (uri.getQueryParameter("code") != null && uri.getQueryParameter("error") != null)
++        ) return null
+         val rawCode = uri.getQueryParameter("code")?.trim()?.takeIf { it.isNotEmpty() }
+         val error = uri.getQueryParameter("error")?.trim()?.takeIf { it.isNotEmpty() }
+         val errorDesc = uri.getQueryParameter("error_description")?.trim()?.takeIf { it.isNotEmpty() }
+@@ -113,7 +118,7 @@ object PkceHelper {
+         val host = parsed.host?.lowercase().orEmpty()
+         val path = parsed.path.orEmpty()
+ 
+-        if (host.isBlank()) return false
++        if (host.isBlank() || parsed.userInfo != null || parsed.fragment != null) return false
+         val isLoopback = host == "127.0.0.1" || host == "localhost"
+         val schemeOk = scheme == "https" || (allowLoopbackHttpForTests && scheme == "http" && isLoopback)
+         if (!schemeOk) return false
+diff --git a/app/src/test/java/com/example/ExampleRobolectricTest.kt b/app/src/test/java/com/example/ExampleRobolectricTest.kt
+index 0b7bec1..177dd04 100644
+--- a/app/src/test/java/com/example/ExampleRobolectricTest.kt
++++ b/app/src/test/java/com/example/ExampleRobolectricTest.kt
+@@ -66,6 +66,33 @@ class ExampleRobolectricTest {
+         SecureTokenCipher.setEphemeralTestKeyEnabled(false)
+     }
+ 
++    @Test
++    fun `Room v4 scopes consent retries by workspace and pending DNA by account`() = runTest {
++        val prefs = SessionPreferences(context)
++        suspend fun switchTo(id: String) = prefs.updateBackendConfig(
++            "https://jabzen.com", "", "", "", userId = id, workspaceId = "one"
++        )
++        val a = java.util.UUID.randomUUID().toString()
++        switchTo(a)
++        val initial = prefs.readCurrent()
++        prefs.updateMemoryConsent(true)
++        prefs.updateNotificationCloudConsent(false, pendingRevokeRetry = true)
++        prefs.updateDigitalDna(initial.dnaProfile.copy(personaArchetype = "Draft A"))
++        prefs.selectWorkspace("two")
++        assertFalse(prefs.readCurrent().memoryConsentGranted)
++        assertFalse(prefs.readCurrent().pendingNotificationConsentRevoke)
++        assertEquals("Draft A", prefs.readCurrent().dnaProfile.personaArchetype)
++        switchTo(java.util.UUID.randomUUID().toString())
++        prefs.updateDigitalDna(initial.dnaProfile.copy(personaArchetype = "Draft B"))
++        prefs.updateMemoryConsent(true, expectedScope = initial.cacheScope())
++        assertFalse(prefs.readCurrent().memoryConsentGranted)
++        switchTo(a)
++        assertTrue(prefs.readCurrent().memoryConsentGranted)
++        assertTrue(prefs.readCurrent().pendingNotificationConsentRevoke)
++        assertEquals("Draft A", prefs.readCurrent().dnaProfile.personaArchetype)
++        prefs.clearSessionAuth()
++    }
++
+     @Test
+     fun `app name matches JABZEN AI identity`() {
+         assertEquals("JABZEN AI", context.getString(R.string.app_name))
+@@ -161,6 +188,10 @@ class ExampleRobolectricTest {
+                 respondJson(ex, 200, """{"access_token":"tok_b","refresh_token":"rt_b","expires_in_seconds":3600,"user_id":"usr_b","display_name":"User B","workspace_id":"ws_b"}""")
+             }
+         }
++        server.createContext("/api/v1/session") { ex ->
++            val suffix = if (ex.requestHeaders.getFirst("Authorization") == "Bearer tok_a") "a" else "b"
++            respondJson(ex, 200, """{"user_id":"usr_$suffix","workspace_id":"ws_$suffix"}""")
++        }
+         server.createContext("/api/v1/memory/semantic") { ex ->
+             if (ex.requestMethod == "POST") {
+                 val body = ex.requestBody.bufferedReader(StandardCharsets.UTF_8).readText()
+@@ -193,6 +224,7 @@ class ExampleRobolectricTest {
+             // 1. User A signs in and creates offline-queued memory, task, and ledger entry
+             val loginA = repo.loginToBackend(baseUrl, "usera@jabzen.com", "pw")
+             assertTrue(loginA.success)
++            prefs.updateMemoryConsent(true)
+ 
+             // Simulate offline by passing an invalid temporary server or directly writing via repo while endpoint down
+             server.stop(0)
+@@ -230,6 +262,10 @@ class ExampleRobolectricTest {
+                     respondJson(ex, 200, """{"access_token":"tok_b","refresh_token":"rt_b","expires_in_seconds":3600,"user_id":"usr_b","display_name":"User B","workspace_id":"ws_b"}""")
+                 }
+             }
++            serverB.createContext("/api/v1/session") { ex ->
++                val suffix = if (ex.requestHeaders.getFirst("Authorization") == "Bearer tok_a") "a" else "b"
++                respondJson(ex, 200, """{"user_id":"usr_$suffix","workspace_id":"ws_$suffix"}""")
++            }
+             serverB.createContext("/api/v1/memory/semantic") { ex ->
+                 if (ex.requestMethod == "POST") {
+                     val body = ex.requestBody.bufferedReader(StandardCharsets.UTF_8).readText()
