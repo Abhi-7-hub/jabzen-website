@@ -435,6 +435,7 @@ export const geminiProvider: AiProviderAdapter = {
       }
 
       const model = candidatesQueue[attempt];
+      lastUsage = undefined;
       const attemptController = new AbortController();
       // Cap initial header wait so fallback models still have budget if primary stalls before first byte.
       const hasFallback = attempt < candidatesQueue.length - 1;
@@ -471,14 +472,8 @@ export const geminiProvider: AiProviderAdapter = {
 
         let response = await sendStreamRequest(true);
         if (response.status === 400) {
+          await response.body?.cancel().catch(() => undefined);
           response = await sendStreamRequest(false);
-        }
-
-        // Upgrade timeout from pre-header connect budget to full remaining stream deadline once response starts.
-        if (response.ok && response.body) {
-          clearTimeout(timeoutHandle);
-          const streamRemaining = Math.max(2000, overallDeadline - Date.now());
-          timeoutHandle = setTimeout(() => attemptController.abort(), streamRemaining);
         }
 
         if (response.status === 429) {
@@ -567,6 +562,16 @@ export const geminiProvider: AiProviderAdapter = {
               .join("");
 
             if (chunkText) {
+              // HTTP headers and keepalives do not prove generation has started.
+              // Reserve fallback time until visible text arrives, then let the
+              // same model finish within the original end-to-end deadline.
+              if (!emittedAnyDelta) {
+                clearTimeout(timeoutHandle);
+                timeoutHandle = setTimeout(
+                  () => attemptController.abort(),
+                  Math.max(0, overallDeadline - Date.now()),
+                );
+              }
               emittedAnyDelta = true;
               accumulated += chunkText;
               callbacks.onDelta(chunkText);

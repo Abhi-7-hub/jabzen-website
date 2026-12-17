@@ -24,9 +24,21 @@ test("authenticated transaction boundaries with all repository migrations", asyn
       ),
     );
   }
+  await db.exec(readFileSync("docs/proposals/0010_android_sync.sql", "utf8"));
   const one = async (sql, args = []) => (await db.query(sql, args)).rows[0];
   await db.exec(`insert into auth.users(id) values ('${actor}'); set role authenticated`);
   const ws = (await one("select id from workspaces limit 1")).id;
+  const task = crypto.randomUUID();
+  const insertTask = () => one(
+    "insert into tasks(id,workspace_id,created_by,title) values ($1,$2,$3,'sync') returning sync_revision",
+    [task, ws, actor],
+  );
+  assert.equal(Number((await insertTask()).sync_revision), 1);
+  assert.equal(Number((await one("update tasks set title='edited' where id=$1 returning sync_revision", [task])).sync_revision), 2);
+  assert.equal(await one("update tasks set title='stale' where id=$1 and sync_revision=1 returning id", [task]), undefined);
+  await db.query("delete from tasks where id=$1", [task]);
+  assert.equal(Number((await one("select sync_revision from sync_tombstones where id=$1", [task])).sync_revision), 3);
+  await assert.rejects(insertTask(), /Deleted record/);
   const claim = async (msg = "hello", conv = null, retry = null, key = "test") =>
     (
       await one("select claim_chat_turn($1,$2,$3,$4,$5,$6,$7) as turn", [

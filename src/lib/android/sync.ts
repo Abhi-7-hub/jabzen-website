@@ -165,51 +165,57 @@ async function dna({ db, user }: Scope, body: unknown) {
     .eq("user_id", user)
     .maybeSingle();
   if (error) return fail(503);
-  if (body === undefined) {
-    const saved = profile.safeParse(data?.android_dna);
-    return json(
-      saved.success
-        ? saved.data
-        : {
-            proactivity: 0.5,
-            warmth: data?.friendliness === "direct" ? 0.2 : 0.7,
-            analytical_depth: 0.5,
-            hinglish_blend: 0.5,
-            conciseness:
-              data?.response_length === "concise"
-                ? 0.9
-                : data?.response_length === "detailed"
-                  ? 0.2
-                  : 0.5,
-            persona_archetype: "Executive Co-Pilot",
-            updated_at: data ? Date.parse(data.updated_at) : 0,
-          },
-    );
-  }
+  const savedProfile = profile.safeParse(data?.android_dna);
+  const prior = savedProfile.success ? savedProfile.data : undefined;
+  // Web edits update canonical preferences. Retain the exact Android sliders
+  // while they still represent the same category.
+  const warmth = (x: number) =>
+    x > 0.8 ? "supportive" : x < 0.3 ? "direct" : "warm";
+  const length = (x: number) =>
+    x > 0.75 ? "concise" : x < 0.3 ? "detailed" : "balanced";
+  const current = {
+    proactivity: 0.5,
+    analytical_depth: 0.5,
+    hinglish_blend: 0.5,
+    persona_archetype: "Executive Co-Pilot",
+    ...prior,
+    warmth:
+      prior && warmth(prior.warmth) === data?.friendliness
+        ? prior.warmth
+        : data?.friendliness === "direct"
+          ? 0.2
+          : data?.friendliness === "supportive"
+            ? 0.9
+            : 0.7,
+    conciseness:
+      prior && length(prior.conciseness) === data?.response_length
+        ? prior.conciseness
+        : data?.response_length === "concise"
+          ? 0.9
+          : data?.response_length === "detailed"
+            ? 0.2
+            : 0.5,
+    updated_at: data
+      ? Math.max(prior?.updated_at ?? 0, Date.parse(data.updated_at))
+      : 0,
+  };
+  if (body === undefined) return json(current);
   const p = profile.parse(body);
   if (!inspectSensitiveMemoryContent(p.persona_archetype).safe)
     return fail(400);
-  const existing = profile.safeParse(data?.android_dna);
   if (
-    existing.success &&
-    Object.entries(existing.data).every(
+    Object.entries(current).every(
       ([key, value]) => key === "updated_at" || Reflect.get(p, key) === value,
     )
   )
-    return json(existing.data);
-  if (data?.android_dna?.updated_at > p.updated_at) return fail(409);
-  const now = Date.now();
+    return json(current);
+  if (current.updated_at > p.updated_at) return fail(409);
+  const now = Math.max(Date.now(), current.updated_at + 1);
   const patch = {
     android_dna: { ...p, updated_at: now },
     updated_at: new Date(now).toISOString(),
-    response_length:
-      p.conciseness > 0.75
-        ? "concise"
-        : p.conciseness < 0.3
-          ? "detailed"
-          : "balanced",
-    friendliness:
-      p.warmth > 0.8 ? "supportive" : p.warmth < 0.3 ? "direct" : "warm",
+    response_length: length(p.conciseness),
+    friendliness: warmth(p.warmth),
   };
   const q = data
     ? db
@@ -218,11 +224,14 @@ async function dna({ db, user }: Scope, body: unknown) {
         .eq("user_id", user)
         .eq("updated_at", data.updated_at)
     : db.from("user_preferences").insert({ ...patch, user_id: user });
-  const saved = await q.select("android_dna").maybeSingle();
+  const saved = await q.select("android_dna,updated_at").maybeSingle();
   return saved.error
     ? fail(saved.error.code === "23505" ? 409 : 503)
     : saved.data
-      ? json(saved.data.android_dna)
+      ? json({
+          ...saved.data.android_dna,
+          updated_at: Math.max(now, Date.parse(saved.data.updated_at)),
+        })
       : fail(409);
 }
 export async function sync(

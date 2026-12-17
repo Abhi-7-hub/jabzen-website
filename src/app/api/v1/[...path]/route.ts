@@ -1,7 +1,11 @@
+import { historyPage } from "@/lib/android/history";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getServerEnv } from "@/lib/env";
-import { requireAuthenticatedContext } from "@/lib/auth/guards";
+import {
+  requireAuthenticatedContext,
+  requireWorkspaceMembership,
+} from "@/lib/auth/guards";
 import { checkRateLimit } from "@/lib/ai/rate-limit";
 import { recordExperienceEvent } from "@/lib/evolution/experience";
 import { ReportedAction } from "@/lib/capabilities/device-actions";
@@ -14,6 +18,9 @@ export const maxDuration = 60;
 const methods: Record<string, string[]> = {
   health: ["GET"],
   session: ["GET"],
+  conversations: ["GET"],
+  messages: ["GET"],
+  "auth/exchange": ["POST"],
   "auth/login": ["POST"],
   "auth/refresh": ["POST"],
   "intelligence/chat": ["POST"],
@@ -36,7 +43,7 @@ async function personal(db: SupabaseClient, user: string) {
   if (error) throw new Error("Workspace unavailable");
   return data?.id as string | undefined;
 }
-async function login(body: unknown, refresh: boolean) {
+async function login(body: unknown, path: string) {
   const { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: key } =
     getServerEnv();
   if (!url || !key) return fail(503);
@@ -47,14 +54,60 @@ async function login(body: unknown, refresh: boolean) {
       detectSessionInUrl: false,
     },
   });
-  const credentials = refresh
-    ? z.object({ refresh_token: z.string().min(1).max(4096) }).parse(body)
-    : z
-        .object({
-          email: z.string().trim().email().max(254),
-          password: z.string().min(1).max(1024),
-        })
-        .parse(body);
+  // A verified Android App Link carries only the one-time code. The verifier
+  // stays on the originating device until this exchange.
+  if (path === "auth/exchange") {
+    const { code, code_verifier } = z
+      .object({
+        code: z.string().uuid(),
+        code_verifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/),
+      })
+      .strict()
+      .parse(body);
+    const bucket = createHash("sha256").update(code).digest("hex");
+    if (!checkRateLimit("android-auth:" + bucket, 5).allowed) return fail(429);
+    const response = await fetch(
+      new URL("/auth/v1/token?grant_type=pkce", url),
+      {
+        method: "POST",
+        headers: { apikey: key, "Content-Type": "application/json" },
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.timeout(10000),
+        body: JSON.stringify({ auth_code: code, code_verifier }),
+      },
+    );
+    if (!response.ok)
+      return fail(
+        response.status === 429 ? 429 : response.status >= 500 ? 503 : 401,
+      );
+    const tokens = z
+      .object({
+        access_token: z.string().min(1),
+        refresh_token: z.string().min(1),
+      })
+      .safeParse(await response.json());
+    if (!tokens.success) return fail(503);
+    const { data, error } = await db.auth.setSession(tokens.data);
+    if (
+      error ||
+      !data.session ||
+      !data.user ||
+      data.user.is_anonymous ||
+      data.user.role !== "authenticated"
+    )
+      return fail(401);
+    return sessionResponse(db, data.session, data.user);
+  }
+  const credentials =
+    path === "auth/refresh"
+      ? z.object({ refresh_token: z.string().min(1).max(4096) }).parse(body)
+      : z
+          .object({
+            email: z.string().trim().email().max(254),
+            password: z.string().min(1).max(1024),
+          })
+          .parse(body);
   const bucket = createHash("sha256")
     .update(
       "email" in credentials
@@ -76,16 +129,23 @@ async function login(body: unknown, refresh: boolean) {
           : 401,
       "Authentication failed.",
     );
-  const ws = await personal(db, data.user.id);
+  return sessionResponse(db, data.session, data.user);
+}
+async function sessionResponse(
+  db: SupabaseClient,
+  session: import("@supabase/supabase-js").Session,
+  user: import("@supabase/supabase-js").User,
+) {
+  const ws = await personal(db, user.id);
   if (!ws) return fail(403);
   return json({
-    access_token: data.session.access_token,
-    refresh_token: data.session.refresh_token,
-    expires_in_seconds: data.session.expires_in,
-    user_id: data.user.id,
+    access_token: session.access_token,
+    refresh_token: session.refresh_token,
+    expires_in_seconds: session.expires_in,
+    user_id: user.id,
     display_name:
-      typeof data.user.user_metadata.full_name === "string"
-        ? data.user.user_metadata.full_name
+      typeof user.user_metadata.full_name === "string"
+        ? user.user_metadata.full_name
         : "",
     workspace_id: ws,
   });
@@ -103,6 +163,9 @@ async function handle(
         status: "ok",
         service: "jabzen-core",
         version: "1.1.0",
+        ...(process.env.VERCEL_GIT_COMMIT_SHA?.match(/^[0-9a-f]{40}$/)
+          ? { commit: process.env.VERCEL_GIT_COMMIT_SHA }
+          : {}),
         streaming_supported: true,
       });
     let body: unknown;
@@ -127,7 +190,7 @@ async function handle(
       body = JSON.parse(text + decoder.decode());
     }
     if (path.startsWith("auth/"))
-      return login(body, path === "auth/refresh").catch((e) =>
+      return login(body, path).catch((e) =>
         fail(e instanceof z.ZodError ? 400 : 503),
       );
     if (!req.headers.has("authorization")) return fail(401);
@@ -136,10 +199,29 @@ async function handle(
     const db = auth.supabase,
       user = auth.user.id;
     if (!checkRateLimit("android:" + user, 180).allowed) return fail(429);
-    const ws = await personal(db, user);
+    const expectedUser = req.headers.get("X-Account-Id");
+    if (expectedUser !== null && expectedUser !== user) return fail(403);
+    const selected = req.headers.get("X-Workspace-Id");
+    const ws =
+      selected === null
+        ? await personal(db, user)
+        : z.string().uuid().parse(selected);
+    if (selected !== null && ws) {
+      const membership = await requireWorkspaceMembership(
+        db,
+        user,
+        ws,
+        req.method === "GET"
+          ? undefined
+          : ["owner", "admin", "manager", "member"],
+      );
+      if (!membership.ok) return fail(membership.response.status);
+    }
     if (!ws) return fail(403);
     if (path === "session") return json({ user_id: user, workspace_id: ws });
     const scope = { db, user, ws };
+    if (path === "conversations" || path === "messages")
+      return await historyPage(req, path, scope);
     if (path === "intelligence/chat") return await chat(req, body, scope);
     if (path === "actions/verify") {
       const a = z

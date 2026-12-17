@@ -1,6 +1,17 @@
 # JABZEN AI — Permanent Development Control System
 
-**Last Updated:** 2026-12-13
+**Last Updated** 2026-12-17
+
+## Phase 7 integration checkpoint
+
+Codex owns the backend changes on `codex/phase7-integration` based on `0229cfe`. Antigravity owns the frontend. See the [Room v3 handoff](android/ROOM_V3.md). Earlier deployment and pending migration statements are historical.
+
+- Public reads returned 200 on /api/health and /api/v1/health (1.1.0), and 401 on unauthenticated /api/v1/session. The public response and GitHub production deployment history did not identify the running SHA. Verify the domain alias, target project and commit in Vercel. Future v1 health responses include the Git SHA when Vercel supplies it.
+- The connected Supabase ledger records android_sync_0010 at 20261213134117. Verified android_dna, RLS on sync_tombstones, authenticated read and no delete privilege, four enabled revision triggers and four sync indexes. Do not reapply 0010. Confirm production environment binding before rollout.
+- Local checks passed with locked dependencies, 25 phase tests and 24 corrective/integration tests, including disposable PostgreSQL via PGlite, simulated provider and Supabase HTTP responses. No live speed or answer-quality claims.
+- Hold release pending Room v3 source reconciliation and real device evidence, frontend review, provider-side confirmation of previously reported Gemini and potential privileged Supabase credential exposure and replacement, verified rollback target and owner deployment approval. Keep signup and billing unchanged. No Phase 8 until signed acceptance.
+- Acceptance requires verified Google and magic-link UID continuity, cross-account denial, bidirectional chat, memory consent, DNA, task conflict and offline recovery checks, plus real Hindi, English and Hinglish completeness and first-token timings. Record the exact APK and deployment hashes.
+
 
 **Active candidate** — `codex/jabzen-release` combines the verified Android backend base `6a2c3b9` and [approved identity](DESIGN.md) from `2c59c30`. See [release evidence and gates](RELEASE_CANDIDATE.md). Earlier phase records below are historical.
 

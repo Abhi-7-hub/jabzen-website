@@ -157,15 +157,24 @@ export async function POST(request: Request) {
             message,
           });
       signal.throwIfAborted();
-      const ctx = await assembleAuthorizedContext({
-        supabase: db,
-        userId,
-        workspaceId,
-        conversationId,
-        before: claim.before,
-        currentQuery: message,
-        scheduleBackgroundTask,
-      });
+      const [ctx, share] = await Promise.all([
+        assembleAuthorizedContext({
+          supabase: db,
+          userId,
+          workspaceId,
+          conversationId,
+          before: claim.before,
+          currentQuery: message,
+          scheduleBackgroundTask,
+        }),
+        summaries?.length
+          ? resolveLearningConsent(db, {
+              userId,
+              workspaceId,
+              purpose: "notification_cloud_sharing",
+            })
+          : false,
+      ]);
       signal.throwIfAborted();
       send("meta", {
         ...meta,
@@ -176,14 +185,7 @@ export async function POST(request: Request) {
       });
       announced = true;
       if (memoryOutcome.event) send("memory_event", memoryOutcome.event);
-      const share =
-        summaries?.length &&
-        (await resolveLearningConsent(db, {
-          userId,
-          workspaceId,
-          purpose: "notification_cloud_sharing",
-        }));
-      const safeSummaries = share
+      const safeSummaries = share && summaries
         ? summaries.filter(
             (s) => !/\d{4,}|otp|verification|cvv|passcode/i.test(s),
           )
