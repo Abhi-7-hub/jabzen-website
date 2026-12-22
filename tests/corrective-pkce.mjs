@@ -64,6 +64,8 @@ test("loopback S256, session, refresh and account continuity across login method
     requests = [];
   const digest = (v) => createHash("sha256").update(v).digest("base64url");
   let authStatus = 200;
+  let googleEnabled = true;
+  let settingsStatus = 200;
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
     const send = (status, body) => {
@@ -73,6 +75,10 @@ test("loopback S256, session, refresh and account continuity across login method
     let text = "";
     for await (const chunk of req) text += chunk;
     requests.push([url.pathname, req.headers.authorization]);
+    if (url.pathname === "/auth/v1/settings") {
+      assert.equal(req.headers.apikey, "anon-test");
+      return send(settingsStatus, { external: { google: googleEnabled } });
+    }
     if (url.pathname === "/auth/v1/token") {
       const body = JSON.parse(text);
       if (url.searchParams.get("grant_type") === "pkce") {
@@ -122,6 +128,14 @@ test("loopback S256, session, refresh and account continuity across login method
       code = randomUUID();
     const challenge = digest(verifier);
     if (method === "google") {
+      googleEnabled = false;
+      const disabled = await call("auth/google", { code_challenge: challenge });
+      assert.equal(disabled.status, 503);
+      assert.equal((await disabled.json()).code, "GOOGLE_PROVIDER_DISABLED");
+      googleEnabled = true;
+      settingsStatus = 429;
+      assert.equal((await call("auth/google", { code_challenge: challenge })).status, 429);
+      settingsStatus = 200;
       const r = await call("auth/google", { code_challenge: challenge });
       assert.equal(r.status, 200);
       const u = new URL((await r.json()).authorization_url);

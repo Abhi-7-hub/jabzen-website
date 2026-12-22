@@ -70,6 +70,22 @@ async function login(body: unknown, path: string) {
       return fail(400);
     const authorize = new URL("/auth/v1/authorize", url);
     if (authorize.protocol !== "https:" && authorize.hostname !== "127.0.0.1") return fail(503);
+    // A generated OAuth URL is not evidence that the provider is enabled.
+    // Check the public Auth settings before opening a browser on the device.
+    const settingsResponse = await fetch(new URL("/auth/v1/settings", url), {
+      headers: { apikey: key },
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!settingsResponse.ok)
+      return fail(settingsResponse.status === 429 ? 429 : 503);
+    const settings = z.object({
+      external: z.object({ google: z.boolean() }),
+    }).safeParse(await settingsResponse.json());
+    if (!settings.success) return fail(503);
+    if (!settings.data.external.google)
+      return fail(503, "Google sign-in is not enabled. Your local data is unchanged.", "GOOGLE_PROVIDER_DISABLED");
     authorize.search = new URLSearchParams({
       provider: "google",
       redirect_to: "https://jabzen.com/android/auth/callback",

@@ -2,6 +2,10 @@
 
 **Last Updated** 2026-12-17
 
+## Latest resume checkpoint — 2026-12-22
+
+Read the [22 December acceptance checkpoint](PHASE7_ACCEPTANCE.md#22-december-2026--current-checkpoint) first. It supersedes the historical deployment and Room v3 status below. Phase 7 is still incomplete; no Phase 8 work.
+
 ## Phase 7 release hold
 
 See [acceptance and readiness](PHASE7_ACCEPTANCE.md) for the current evidence and approval sequence. The backend branch `codex/phase7-rc` adds Android domain association, stable task and memory paging and DNA conflict checks. Local checks on this backend passed 25 phase tests and 28 corrective tests. Antigravity frontend commit `2446972` has since been reviewed and merged with `c70dcfd` on `codex/phase7-final`. The combined suite passed 26 phase and 33 corrective checks. Room v3 still requires source verification. Live Gemini verification skipped because the test environment had no key.
